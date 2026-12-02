@@ -1,0 +1,9 @@
+# Supabase CLI — configurazione minima. Collegare il progetto remoto con:
+#   supabase link --project-ref <project-ref>
+project_id = "bistro-business-control-ai"
+
+[functions.bigi-ai-engine-v2]
+verify_jwt = true
+
+[functions.bigi-executive-ai]
+verify_jwt = true
