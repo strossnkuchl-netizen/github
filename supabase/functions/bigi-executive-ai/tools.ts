@@ -1,10 +1,10 @@
-// BIGI Executive AI — backend tools (blueprint §27).
+// BIGI Executive AI — Backend-Tools (Blueprint §27).
 //
-// Rules enforced here:
-//  * The model never sends SQL. Each tool is a fixed query or RPC with validated arguments.
-//  * Every query runs with the USER's JWT → RLS decides what is visible.
-//  * Write tools only create PENDING proposals (bigi_propose_action); execution
-//    happens when the user confirms in the app (bigi_decide_action).
+// Hier durchgesetzte Regeln:
+//  * Das Modell sendet nie SQL. Jedes Tool ist eine feste Abfrage oder RPC mit geprüften Argumenten.
+//  * Jede Abfrage läuft mit dem JWT des BENUTZERS → RLS entscheidet, was sichtbar ist.
+//  * Schreibende Tools legen nur OFFENE Vorschläge an (bigi_propose_action); ausgeführt
+//    wird erst, wenn der Benutzer in der App bestätigt (bigi_decide_action).
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { int, isoDate, isoDateTime, str, uuid } from "../_shared/validation.ts";
 
@@ -19,21 +19,21 @@ type ToolResult = Json | Json[];
 
 const MAX_TOOL_OUTPUT_CHARS = 30_000;
 
-// Existing analytical views (blueprint §10.4, §14.3) + BIGI views. Read-only.
+// Bestehende Analyse-Views (Blueprint §10.4, §14.3) + BIGI-Views. Nur lesend.
 const VIEWS: Record<string, { view: string; description: string }> = {
-  get_low_stock: { view: "stock_alerts", description: "Prodotti sotto la scorta minima per locale." },
-  get_inventory: { view: "inventory_dashboard", description: "Giacenze e valore di magazzino per locale." },
-  get_inventory_by_category: { view: "inventory_by_category", description: "Magazzino aggregato per categoria." },
-  prepare_supplier_order: { view: "reorder_by_supplier", description: "Prodotti da riordinare raggruppati per fornitore (sola lettura, nessun ordine viene inviato)." },
-  get_reorder_items: { view: "reorder_items", description: "Prodotti da riordinare." },
-  get_reorder_blocked: { view: "reorder_blocked", description: "Riordini bloccati e motivazione." },
-  get_sales_summary: { view: "revenue_monthly_analytics", description: "Ricavi mensili per locale." },
-  get_expense_summary: { view: "expenses_monthly_analytics", description: "Spese mensili per categoria e locale." },
-  get_profitability: { view: "monthly_profitability", description: "Redditività mensile per locale." },
-  get_income_statement: { view: "monthly_income_statement", description: "Conto economico gestionale mensile per locale." },
-  get_company_income_statement: { view: "company_monthly_income_statement", description: "Conto economico gestionale mensile consolidato BIGI SRL." },
-  get_cost_structure: { view: "monthly_cost_structure", description: "Struttura dei costi mensile (incidenze)." },
-  get_expiring_batches: { view: "bigi_expiring_batches", description: "Lotti in scadenza nei prossimi 7 giorni." },
+  get_low_stock: { view: "stock_alerts", description: "Produkte unter dem Mindestbestand je Standort." },
+  get_inventory: { view: "inventory_dashboard", description: "Bestände und Lagerwert je Standort." },
+  get_inventory_by_category: { view: "inventory_by_category", description: "Lager nach Kategorie zusammengefasst." },
+  prepare_supplier_order: { view: "reorder_by_supplier", description: "Nachzubestellende Produkte nach Lieferant gruppiert (nur lesend, es wird keine Bestellung gesendet)." },
+  get_reorder_items: { view: "reorder_items", description: "Nachzubestellende Produkte." },
+  get_reorder_blocked: { view: "reorder_blocked", description: "Gesperrte Nachbestellungen mit Begründung." },
+  get_sales_summary: { view: "revenue_monthly_analytics", description: "Monatliche Erlöse je Standort." },
+  get_expense_summary: { view: "expenses_monthly_analytics", description: "Monatliche Ausgaben nach Kategorie und Standort." },
+  get_profitability: { view: "monthly_profitability", description: "Monatliche Rentabilität je Standort." },
+  get_income_statement: { view: "monthly_income_statement", description: "Monatliche betriebliche Erfolgsrechnung je Standort." },
+  get_company_income_statement: { view: "company_monthly_income_statement", description: "Monatliche konsolidierte betriebliche Erfolgsrechnung der BIGI SRL." },
+  get_cost_structure: { view: "monthly_cost_structure", description: "Monatliche Kostenstruktur (Anteile)." },
+  get_expiring_batches: { view: "bigi_expiring_batches", description: "Chargen, die in den nächsten 7 Tagen ablaufen." },
 };
 
 const fn = (name: string, description: string, properties: Json, required: string[] = []) => ({
@@ -45,54 +45,54 @@ const fn = (name: string, description: string, properties: Json, required: strin
 
 export const TOOL_DEFINITIONS = [
   ...Object.entries(VIEWS).map(([name, v]) =>
-    fn(name, `${v.description} Fonte: vista ${v.view}. Restituisce al massimo 'limit' righe.`, {
-      limit: { type: "integer", minimum: 1, maximum: 200, description: "Numero massimo di righe (predefinito 100)" },
+    fn(name, `${v.description} Quelle: View ${v.view}. Liefert höchstens 'limit' Zeilen.`, {
+      limit: { type: "integer", minimum: 1, maximum: 200, description: "Maximale Zeilenzahl (Standard 100)" },
     })
   ),
-  fn("find_customer", "Cerca clienti per nome e/o cognome. Restituisce preferenze (con fonte: explicit/observed/ai_suggestion), tavoli preferiti e livello VIP. In caso di più risultati chiedi all'utente quale intende.", {
-    query: { type: "string", description: "Nome, cognome o entrambi" },
+  fn("find_customer", "Sucht Gäste nach Vor- und/oder Nachname. Liefert Vorlieben (mit Quelle: explicit/observed/ai_suggestion), Lieblingstische und VIP-Stufe. Bei mehreren Treffern den Benutzer fragen, wer gemeint ist.", {
+    query: { type: "string", description: "Vorname, Nachname oder beides" },
   }, ["query"]),
-  fn("check_table_availability", "Tavoli liberi di un locale in una fascia oraria, con indicazione dei tavoli preferiti dal cliente se indicato.", {
+  fn("check_table_availability", "Freie Tische eines Standorts in einem Zeitfenster, mit Kennzeichnung der Lieblingstische des Gastes, falls angegeben.", {
     location_id: { type: "string" },
-    starts_at: { type: "string", description: "ISO 8601 con offset, es. 2026-12-03T20:30:00+01:00" },
+    starts_at: { type: "string", description: "ISO 8601 mit Offset, z. B. 2026-12-03T20:30:00+01:00" },
     duration_minutes: { type: "integer", minimum: 15, maximum: 720 },
     party_size: { type: "integer", minimum: 1, maximum: 200 },
     customer_id: { type: "string" },
   }, ["location_id", "starts_at", "party_size"]),
-  fn("get_reservations", "Prenotazioni di un locale per una data (fuso Europe/Rome).", {
+  fn("get_reservations", "Reservierungen eines Standorts für ein Datum (Zeitzone Europe/Rome).", {
     location_id: { type: "string" },
     date: { type: "string", description: "YYYY-MM-DD" },
   }, ["location_id", "date"]),
-  fn("propose_reservation", "Prepara una prenotazione DA CONFERMARE da parte dell'utente. Non la registra. Verifica prima la disponibilità.", {
+  fn("propose_reservation", "Bereitet eine Reservierung vor, die der Benutzer BESTÄTIGEN muss. Speichert sie nicht. Vorher die Verfügbarkeit prüfen.", {
     location_id: { type: "string" },
     guest_name: { type: "string" },
     customer_id: { type: "string" },
     party_size: { type: "integer", minimum: 1, maximum: 200 },
-    starts_at: { type: "string", description: "ISO 8601 con offset" },
+    starts_at: { type: "string", description: "ISO 8601 mit Offset" },
     duration_minutes: { type: "integer", minimum: 15, maximum: 720 },
     table_codes: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 },
     special_requests: { type: "string" },
   }, ["location_id", "guest_name", "party_size", "starts_at", "table_codes"]),
-  fn("propose_customer_table_preference", "Prepara il salvataggio di un tavolo preferito ESPLICITAMENTE comunicato, da confermare.", {
+  fn("propose_customer_table_preference", "Bereitet das Speichern eines AUSDRÜCKLICH genannten Lieblingstisches vor, zu bestätigen.", {
     customer_id: { type: "string" },
     location_id: { type: "string" },
-    table_code: { type: "string", description: "es. 'Garten 4', 'S7', 'I3'" },
+    table_code: { type: "string", description: "z. B. 'Garten 4', 'S7', 'I3'" },
     condition: { type: "string", enum: ["any", "rain", "sun", "summer", "winter", "evening", "lunch"] },
     rank: { type: "integer", minimum: 1, maximum: 10 },
   }, ["customer_id", "location_id", "table_code"]),
-  fn("propose_customer_preference", "Prepara il salvataggio di una preferenza cliente, da confermare. source=explicit solo se il cliente l'ha comunicata; observed per abitudini osservate.", {
+  fn("propose_customer_preference", "Bereitet das Speichern einer Gästevorliebe vor, zu bestätigen. source=explicit nur, wenn der Gast sie geäußert hat; observed für beobachtete Gewohnheiten.", {
     customer_id: { type: "string" },
     category: { type: "string", enum: ["area", "dish", "drink", "seating", "service", "dietary", "other"] },
     value: { type: "string" },
     condition: { type: "string" },
     source: { type: "string", enum: ["explicit", "observed"] },
   }, ["customer_id", "category", "value", "source"]),
-  fn("get_staff_overview", "Personale attivo con locali, contratti, disponibilità, assenze e plan esistenti per la settimana.", {
-    week_start: { type: "string", description: "Lunedì della settimana, YYYY-MM-DD" },
+  fn("get_staff_overview", "Aktives Personal mit Standorten, Verträgen, Verfügbarkeiten, Abwesenheiten und bestehenden Plänen der Woche.", {
+    week_start: { type: "string", description: "Montag der Woche, YYYY-MM-DD" },
   }, ["week_start"]),
-  fn("propose_staff_plan", "Prepara un plan settimanale DA APPROVARE. Dopo la conferma viene salvato come 'proposto' e validato dal motore deterministico.", {
-    location_id: { type: "string", description: "Locale del plan (ometti per plan unico dei due locali)" },
-    week_start: { type: "string", description: "Lunedì, YYYY-MM-DD" },
+  fn("propose_staff_plan", "Bereitet einen Wochenplan zur FREIGABE vor. Nach der Bestätigung wird er als 'vorgeschlagen' gespeichert und von der deterministischen Prüfung kontrolliert.", {
+    location_id: { type: "string", description: "Standort des Plans (weglassen für einen gemeinsamen Plan beider Standorte)" },
+    week_start: { type: "string", description: "Montag, YYYY-MM-DD" },
     notes: { type: "string" },
     targets: {
       type: "array", maxItems: 60,
@@ -126,7 +126,7 @@ export const TOOL_DEFINITIONS = [
       },
     },
   }, ["week_start", "shifts"]),
-  fn("validate_staff_plan", "Esegue il validatore deterministico su un plan salvato (sovrapposizioni, monte ore, riposi, assenze).", {
+  fn("validate_staff_plan", "Führt die deterministische Prüfung für einen gespeicherten Plan aus (Überschneidungen, Stunden, Ruhezeiten, Abwesenheiten).", {
     plan_id: { type: "string" },
   }, ["plan_id"]),
 ];
@@ -134,7 +134,7 @@ export const TOOL_DEFINITIONS = [
 class ToolError extends Error {}
 
 function need<T>(value: T | null, field: string): T {
-  if (value === null) throw new ToolError(`Parametro non valido: ${field}`);
+  if (value === null) throw new ToolError(`Ungültiger Parameter: ${field}`);
   return value;
 }
 
@@ -148,7 +148,7 @@ async function propose(ctx: ToolContext, actionType: string, summary: string, pa
   });
   if (error) throw new ToolError(error.message);
   ctx.proposals.push({ id: data as string, action_type: actionType, summary });
-  return { proposal_id: data, status: "in_attesa_di_conferma", summary };
+  return { proposal_id: data, status: "wartet_auf_bestaetigung", summary };
 }
 
 async function tableIdsByCode(ctx: ToolContext, locationId: string, codes: string[]) {
@@ -161,7 +161,7 @@ async function tableIdsByCode(ctx: ToolContext, locationId: string, codes: strin
   const byCode = new Map((data ?? []).map((t) => [String(t.code).toLowerCase(), t]));
   const found = codes.map((c) => byCode.get(c.trim().toLowerCase()));
   const missing = codes.filter((_, i) => !found[i]);
-  if (missing.length) throw new ToolError(`Tavoli non trovati: ${missing.join(", ")}`);
+  if (missing.length) throw new ToolError(`Tische nicht gefunden: ${missing.join(", ")}`);
   return found as { id: string; code: string; seats: number }[];
 }
 
@@ -171,13 +171,13 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
   if (name in VIEWS) {
     const limit = int(args.limit ?? 100, 1, 200) ?? 100;
     const { data, error } = await sb.from(VIEWS[name].view).select("*").limit(limit);
-    if (error) throw new ToolError(`Vista ${VIEWS[name].view} non disponibile: ${error.message}`);
+    if (error) throw new ToolError(`View ${VIEWS[name].view} nicht verfügbar: ${error.message}`);
     return { source: VIEWS[name].view, rows: data ?? [], row_count: data?.length ?? 0, limit };
   }
 
   switch (name) {
     case "find_customer": {
-      // letters, spaces, apostrophes and hyphens only: safe inside a PostgREST or() filter
+      // nur Buchstaben, Leerzeichen, Apostrophe und Bindestriche: sicher innerhalb eines PostgREST-or()-Filters
       const q = need(str(args.query, 80), "query").replace(/[^\p{L}\s'-]/gu, " ");
       const terms = q.split(/\s+/).filter(Boolean).slice(0, 3);
       let query = sb.from("customers")
@@ -217,8 +217,8 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
     case "get_reservations": {
       const location = need(uuid(args.location_id), "location_id");
       const date = need(isoDate(args.date), "date");
-      // the day in Europe/Rome; ±1 day window then filtered by the DB-side local date is overkill here,
-      // so we use a generous UTC window and let the model read starts_at with its offset.
+      // der Tag in Europe/Rome; ein ±1-Tag-Fenster mit DB-seitiger Filterung wäre hier übertrieben,
+      // daher ein großzügiges UTC-Fenster; das Modell liest starts_at mit seinem Offset.
       const from = new Date(Date.parse(date + "T00:00:00Z") - 2 * 3600_000).toISOString();
       const to = new Date(Date.parse(date + "T00:00:00Z") + 26 * 3600_000).toISOString();
       const { data, error } = await sb.from("reservations")
@@ -234,13 +234,13 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
       const party = need(int(args.party_size, 1, 200), "party_size");
       const startsAt = need(isoDateTime(args.starts_at), "starts_at");
       const codes = Array.isArray(args.table_codes) ? args.table_codes.filter((c): c is string => typeof c === "string").slice(0, 8) : [];
-      if (!codes.length) throw new ToolError("Indicare almeno un tavolo (verificare prima la disponibilità)");
+      if (!codes.length) throw new ToolError("Mindestens einen Tisch angeben (vorher die Verfügbarkeit prüfen)");
       const tables = await tableIdsByCode(ctx, location, codes);
       const seats = tables.reduce((s, t) => s + t.seats, 0);
-      if (seats < party) throw new ToolError(`Capienza insufficiente: ${seats} posti per ${party} persone`);
-      const when = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", dateStyle: "full", timeStyle: "short" }).format(new Date(startsAt));
+      if (seats < party) throw new ToolError(`Zu wenig Plätze: ${seats} Plätze für ${party} Personen`);
+      const when = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Rome", dateStyle: "full", timeStyle: "short" }).format(new Date(startsAt));
       return await propose(ctx, "create_reservation",
-        `Prenotazione ${guest}, ${party} persone, ${when}, tavol${tables.length > 1 ? "i" : "o"} ${tables.map((t) => t.code).join(" + ")}`,
+        `Reservierung ${guest}, ${party} Personen, ${when}, Tisch${tables.length > 1 ? "e" : ""} ${tables.map((t) => t.code).join(" + ")}`,
         {
           location_id: location, guest_name: guest, customer_id: uuid(args.customer_id), party_size: party, starts_at: startsAt,
           duration_minutes: int(args.duration_minutes, 15, 720), table_ids: tables.map((t) => t.id),
@@ -255,9 +255,9 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
       const condition = typeof args.condition === "string" ? args.condition : "any";
       const [table] = await tableIdsByCode(ctx, location, [code]);
       const { data: c } = await sb.from("customers").select("first_name, last_name").eq("id", customer).single();
-      const who = c ? `${c.first_name} ${c.last_name ?? ""}`.trim() : "cliente";
-      const cond = condition === "any" ? "" : ` (condizione: ${condition})`;
-      return await propose(ctx, "upsert_customer_table_preference", `${who} preferisce il tavolo ${table.code}${cond}`, {
+      const who = c ? `${c.first_name} ${c.last_name ?? ""}`.trim() : "Gast";
+      const cond = condition === "any" ? "" : ` (Bedingung: ${condition})`;
+      return await propose(ctx, "upsert_customer_table_preference", `${who} bevorzugt Tisch ${table.code}${cond}`, {
         customer_id: customer, table_id: table.id, condition, rank: int(args.rank, 1, 10) ?? 1,
       }, location);
     }
@@ -268,7 +268,7 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
       const category = need(str(args.category, 20), "category");
       const source = args.source === "observed" ? "observed" : "explicit";
       return await propose(ctx, "add_customer_preference",
-        `Preferenza ${source === "explicit" ? "comunicata" : "osservata"} (${category}): ${value}`,
+        `${source === "explicit" ? "Geäußerte" : "Beobachtete"} Vorliebe (${category}): ${value}`,
         { customer_id: customer, category, value, condition: str(args.condition, 100), source }, null);
     }
 
@@ -289,10 +289,10 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
 
     case "propose_staff_plan": {
       const weekStart = need(isoDate(args.week_start), "week_start");
-      if (new Date(weekStart + "T00:00:00Z").getUTCDay() !== 1) throw new ToolError("week_start deve essere un lunedì");
+      if (new Date(weekStart + "T00:00:00Z").getUTCDay() !== 1) throw new ToolError("week_start muss ein Montag sein");
       const location = args.location_id === undefined ? null : need(uuid(args.location_id), "location_id");
       const shifts = Array.isArray(args.shifts) ? args.shifts as Json[] : [];
-      if (!shifts.length) throw new ToolError("Nessun turno nel plan");
+      if (!shifts.length) throw new ToolError("Keine Schichten im Plan");
       for (const s of shifts) {
         need(uuid(s.employee_id), "shifts.employee_id");
         need(uuid(s.location_id), "shifts.location_id");
@@ -304,7 +304,7 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
       for (const t of targets) need(uuid(t.employee_id), "targets.employee_id");
       const employees = new Set(shifts.map((s) => s.employee_id)).size;
       return await propose(ctx, "staff_plan",
-        `Plan settimana dal ${weekStart}: ${shifts.length} turni per ${employees} dipendenti`,
+        `Wochenplan ab ${weekStart}: ${shifts.length} Schichten für ${employees} Mitarbeitende`,
         { location_id: location, week_start: weekStart, notes: str(args.notes, 1000), targets, shifts }, location);
     }
 
@@ -315,10 +315,10 @@ async function run(name: string, args: Json, ctx: ToolContext): Promise<ToolResu
       return { plan_id: plan, issues: data ?? [] };
     }
   }
-  throw new ToolError(`Strumento sconosciuto: ${name}`);
+  throw new ToolError(`Unbekanntes Tool: ${name}`);
 }
 
-/** Executes a tool call and always returns a string for function_call_output. */
+/** Führt einen Tool-Aufruf aus und liefert immer einen String für function_call_output. */
 export async function executeTool(name: string, rawArguments: string | undefined, ctx: ToolContext): Promise<string> {
   let args: Json;
   try {
@@ -326,14 +326,14 @@ export async function executeTool(name: string, rawArguments: string | undefined
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
     args = parsed;
   } catch {
-    return JSON.stringify({ error: "Argomenti non validi" });
+    return JSON.stringify({ error: "Ungültige Argumente" });
   }
   try {
     const out = JSON.stringify(await run(name, args, ctx));
     return out.length > MAX_TOOL_OUTPUT_CHARS
-      ? JSON.stringify({ truncated: true, note: "Output troncato: ridurre 'limit'", data: out.slice(0, MAX_TOOL_OUTPUT_CHARS) })
+      ? JSON.stringify({ truncated: true, note: "Ausgabe gekürzt: 'limit' verringern", data: out.slice(0, MAX_TOOL_OUTPUT_CHARS) })
       : out;
   } catch (e) {
-    return JSON.stringify({ error: e instanceof ToolError ? e.message : "Errore nello strumento" });
+    return JSON.stringify({ error: e instanceof ToolError ? e.message : "Fehler im Tool" });
   }
 }

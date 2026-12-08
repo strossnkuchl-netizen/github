@@ -1,4 +1,4 @@
-// Contract test for the iPhone Shortcut: mocks Supabase (auth + PostgREST) and OpenAI.
+// Vertragstest für den iPhone-Kurzbefehl: simuliert Supabase (Auth + PostgREST) und OpenAI.
 import { assertEquals } from "jsr:@std/assert@1";
 
 const calls: { path: string; body: unknown }[] = [];
@@ -20,7 +20,7 @@ const mock = Deno.serve({ port: 0, onListen() {} }, async (req) => {
   if (url.pathname === "/openai/responses") {
     return Response.json({
       model: "test-model",
-      output: [{ type: "message", content: [{ type: "output_text", text: "Connessione confermata." }] }],
+      output: [{ type: "message", content: [{ type: "output_text", text: "Verbindung bestätigt." }] }],
       usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
     });
   }
@@ -41,27 +41,27 @@ const post = (body: unknown, token = "valid-token-123456789") =>
     body: typeof body === "string" ? body : JSON.stringify(body),
   }));
 
-Deno.test({ name: "shortcut contract", sanitizeResources: false, sanitizeOps: false }, async (t) => {
-  await t.step("test=true returns the documented fields", async () => {
+Deno.test({ name: "Kurzbefehl-Vertrag", sanitizeResources: false, sanitizeOps: false }, async (t) => {
+  await t.step("test=true liefert die dokumentierten Felder", async () => {
     const res = await post({ test: true });
     assertEquals(res.status, 200);
     const json = await res.json();
     assertEquals(Object.keys(json).sort(), ["answer", "engine", "mode", "model", "success", "usage"]);
     assertEquals(json.success, true);
     assertEquals(json.mode, "executive_test");
-    assertEquals(json.answer, "Connessione confermata.");
+    assertEquals(json.answer, "Verbindung bestätigt.");
   });
 
-  await t.step("dictated question is forwarded with store:false and 800 tokens", async () => {
-    const res = await post({ question: "Quanto abbiamo fatturato questo mese?", test: false });
+  await t.step("diktierte Frage wird mit store:false und 800 Tokens weitergeleitet", async () => {
+    const res = await post({ question: "Wie viel Umsatz haben wir diesen Monat gemacht?", test: false });
     assertEquals((await res.json()).mode, "executive_voice");
     const sent = calls.findLast((c) => c.path === "/openai/responses")!.body as Record<string, unknown>;
-    assertEquals(sent.input, "Quanto abbiamo fatturato questo mese?");
+    assertEquals(sent.input, "Wie viel Umsatz haben wir diesen Monat gemacht?");
     assertEquals(sent.store, false);
     assertEquals(sent.max_output_tokens, 800);
   });
 
-  await t.step("errors are controlled", async () => {
+  await t.step("Fehler werden kontrolliert behandelt", async () => {
     assertEquals((await post({ question: "x" }, "wrong-token-123456789")).status, 401);
     assertEquals((await post("not json")).status, 400);
     assertEquals((await post({})).status, 400);
@@ -72,15 +72,15 @@ Deno.test({ name: "shortcut contract", sanitizeResources: false, sanitizeOps: fa
     assertEquals(noAuth.status, 401);
   });
 
-  await t.step("employees are refused", async () => {
+  await t.step("Mitarbeitende werden abgewiesen", async () => {
     role = "employee";
-    assertEquals((await post({ question: "ciao" })).status, 403);
+    assertEquals((await post({ question: "hallo" })).status, 403);
     role = "admin";
   });
 
-  await t.step("rate limit → 429", async () => {
+  await t.step("Ratenlimit → 429", async () => {
     rateLimited = true;
-    assertEquals((await post({ question: "ciao" })).status, 429);
+    assertEquals((await post({ question: "hallo" })).status, 429);
     rateLimited = false;
   });
 

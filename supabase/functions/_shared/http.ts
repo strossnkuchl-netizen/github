@@ -1,11 +1,11 @@
-// HTTP helpers shared by all BIGI Edge Functions.
+// Gemeinsame HTTP-Hilfsfunktionen aller BIGI Edge Functions.
 
 const allowedOrigins = (Deno.env.get("BIGI_ALLOWED_ORIGINS") ?? "")
   .split(",")
   .map((o) => o.trim())
   .filter(Boolean);
 
-/** CORS: only the configured PWA origins. Requests without Origin (iPhone Shortcut, curl) need no CORS. */
+/** CORS: nur die konfigurierten PWA-Origins. Anfragen ohne Origin (iPhone-Kurzbefehl, curl) brauchen kein CORS. */
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get("Origin");
   if (!origin || !allowedOrigins.includes(origin)) return {};
@@ -32,7 +32,7 @@ export function preflight(req: Request): Response | null {
   return new Response(null, { status: 204, headers: corsHeaders(req) });
 }
 
-/** Reads a JSON object body with a hard size limit. Returns null if invalid. */
+/** Liest einen JSON-Objekt-Body mit fester Größenbegrenzung. Gibt bei Ungültigkeit null zurück. */
 export async function readJsonObject(req: Request, maxBytes = 64_000): Promise<Record<string, unknown> | null> {
   const text = await req.text();
   if (text.length > maxBytes) return null;

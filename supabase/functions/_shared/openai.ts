@@ -1,4 +1,4 @@
-// Minimal client for the OpenAI Responses API. The key never leaves the backend.
+// Minimaler Client für die OpenAI Responses API. Der Schlüssel verlässt nie das Backend.
 
 export interface OpenAIResult {
   ok: boolean;
@@ -25,7 +25,7 @@ export interface OutputItem {
 }
 
 export function model(): string {
-  // Configurable: verify availability on the API account (blueprint §8.2).
+  // Konfigurierbar: Verfügbarkeit im API-Konto prüfen (Blueprint §8.2).
   return Deno.env.get("OPENAI_MODEL") || "gpt-6-luna";
 }
 

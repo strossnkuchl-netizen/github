@@ -1,6 +1,6 @@
-// Authentication: every request is verified server-side with the caller's JWT.
-// The Supabase client is created with the USER's token (never the service key),
-// so every query the function makes is subject to the same RLS as the user.
+// Authentifizierung: Jede Anfrage wird serverseitig mit dem JWT des Aufrufers geprüft.
+// Der Supabase-Client wird mit dem Token des BENUTZERS erstellt (nie mit dem Service-Key),
+// daher unterliegt jede Abfrage der Funktion derselben RLS wie der Benutzer.
 import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
 
 export type Role = "admin" | "employee";
@@ -18,12 +18,12 @@ export type AuthResult =
 export async function authenticate(req: Request): Promise<AuthResult> {
   const authorization = req.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ") || authorization.length < 20) {
-    return { ok: false, status: 401, error: "Accesso non autorizzato" };
+    return { ok: false, status: 401, error: "Nicht autorisierter Zugriff" };
   }
 
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  if (!url || !anonKey) return { ok: false, status: 500, error: "Configurazione mancante" };
+  if (!url || !anonKey) return { ok: false, status: 500, error: "Konfiguration fehlt" };
 
   const supabase = createClient(url, anonKey, {
     global: { headers: { Authorization: authorization } },
@@ -31,20 +31,20 @@ export async function authenticate(req: Request): Promise<AuthResult> {
   });
 
   const { data: { user }, error: authError } = await supabase.auth.getUser(authorization.slice(7));
-  if (authError || !user) return { ok: false, status: 401, error: "Sessione non valida" };
+  if (authError || !user) return { ok: false, status: 401, error: "Ungültige Sitzung" };
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("role")
     .eq("id", user.id)
     .single();
-  if (profileError || !profile) return { ok: false, status: 403, error: "Profilo non trovato" };
+  if (profileError || !profile) return { ok: false, status: 403, error: "Profil nicht gefunden" };
 
   const role: Role = profile.role === "admin" ? "admin" : "employee";
   return { ok: true, ctx: { supabase, user, role } };
 }
 
-/** Rate limit + usage log (server-side, see bigi_ai_begin_request). */
+/** Ratenlimit + Nutzungsprotokoll (serverseitig, siehe bigi_ai_begin_request). */
 export async function beginAiRequest(supabase: SupabaseClient, fn: string): Promise<string | null | "error"> {
   const { data, error } = await supabase.rpc("bigi_ai_begin_request", { p_function: fn });
   if (error) return "error";
