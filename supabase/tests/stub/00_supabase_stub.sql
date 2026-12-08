@@ -1,9 +1,9 @@
--- Minimal stand-in for a Supabase project, used ONLY by the local test runner
--- (scripts/test-db.sh) on a plain PostgreSQL. Never apply this to Supabase.
+-- Minimaler Ersatz für ein Supabase-Projekt, NUR für den lokalen Testlauf
+-- (scripts/test-db.sh) auf einem einfachen PostgreSQL. Niemals auf Supabase anwenden.
 --
--- It reproduces: roles anon/authenticated/service_role, auth.uid() reading the
--- JWT claim, and the EXISTING BIGI tables the new migrations build on, with
--- the minimum columns those migrations rely on.
+-- Nachgebildet werden: Rollen anon/authenticated/service_role, auth.uid() aus dem
+-- JWT-Claim und die BESTEHENDEN BIGI-Tabellen, auf denen die neuen Migrationen aufbauen,
+-- mit den minimal nötigen Spalten.
 
 do $$
 begin
@@ -25,7 +25,7 @@ $$;
 grant usage on schema auth to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
 
--- Existing BIGI tables (shape reduced to what the new migrations reference).
+-- Bestehende BIGI-Tabellen (reduziert auf das, was die neuen Migrationen verwenden).
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   full_name text,
@@ -36,7 +36,7 @@ create table public.suppliers (id uuid primary key default gen_random_uuid(), na
 create table public.products (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  unit text not null default 'pz',
+  unit text not null default 'stk',
   purchase_price numeric(12,4)
 );
 
@@ -44,7 +44,7 @@ alter table public.profiles enable row level security;
 create policy profiles_self on public.profiles for select to authenticated using (id = auth.uid());
 create policy profiles_self_update on public.profiles for update to authenticated using (id = auth.uid());
 
--- Supabase grants table privileges to API roles by default; RLS does the filtering.
+-- Supabase vergibt Tabellenrechte standardmäßig an die API-Rollen; RLS filtert.
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;

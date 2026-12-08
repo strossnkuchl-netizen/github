@@ -1,20 +1,20 @@
 -- =============================================================================
--- BIGI — Migration 03: Staff planner (direction only)
+-- BIGI — Migration 03: Schichtplaner (nur Geschäftsleitung)
 --
--- * Shifts are timestamptz ranges → night shifts past midnight are natural.
--- * work_date is the local (Europe/Rome) business day the shift belongs to.
--- * Multiple shifts per day (split shifts) are allowed; overlaps are not.
--- * bigi_validate_staff_plan() is the deterministic validator: the AI may
---   PROPOSE a plan, but approval requires zero blocking errors from it.
--- * Employees only ever see their own shifts of PUBLISHED plans, through
---   bigi_my_shifts(), and only with the 'shifts.view_own' permission.
+-- * Schichten sind timestamptz-Bereiche → Nachtschichten über Mitternacht sind natürlich.
+-- * work_date ist der lokale (Europe/Rome) Geschäftstag, zu dem die Schicht gehört.
+-- * Mehrere Schichten pro Tag (geteilte Dienste) sind erlaubt; Überschneidungen nicht.
+-- * bigi_validate_staff_plan() ist die deterministische Prüfung: Die KI darf einen
+--   Plan VORSCHLAGEN, die Freigabe erfordert aber null blockierende Fehler.
+-- * Mitarbeitende sehen nur ihre eigenen Schichten VERÖFFENTLICHTER Pläne, über
+--   bigi_my_shifts() und nur mit der Berechtigung 'shifts.view_own'.
 -- =============================================================================
 
 create table public.employee_contracts (
   id                  uuid primary key default gen_random_uuid(),
   employee_id         uuid not null references public.employee_profiles (id) on delete cascade,
   contract_type       text not null check (contract_type in ('full_time', 'part_time', 'apprentice', 'seasonal', 'on_call', 'intern', 'other')),
-  ccnl                text,
+  ccnl                text,                                  -- anzuwendender Tarifvertrag
   level               text,
   weekly_hours        numeric(5,2) not null check (weekly_hours between 0 and 60),
   daily_hours         numeric(4,2) check (daily_hours between 0 and 13),
@@ -36,9 +36,9 @@ create table public.employee_contracts (
 create table public.employee_availability (
   id           uuid primary key default gen_random_uuid(),
   employee_id  uuid not null references public.employee_profiles (id) on delete cascade,
-  weekday      smallint check (weekday between 1 and 7),   -- ISO: 1 = Monday (recurring)
-  on_date      date,                                     -- or a specific date
-  start_time   time,                                     -- null = whole day
+  weekday      smallint check (weekday between 1 and 7),   -- ISO: 1 = Montag (wiederkehrend)
+  on_date      date,                                     -- oder ein bestimmtes Datum
+  start_time   time,                                     -- null = ganzer Tag
   end_time     time,
   kind         text not null check (kind in ('available', 'unavailable', 'preferred_off')),
   valid_from   date,
@@ -56,7 +56,7 @@ create index employee_availability_employee_idx on public.employee_availability 
 create table public.employee_absences (
   id           uuid primary key default gen_random_uuid(),
   employee_id  uuid not null references public.employee_profiles (id) on delete cascade,
-  kind         text not null check (kind in ('ferie', 'malattia', 'permesso', 'riposo', 'formazione', 'altro')),
+  kind         text not null check (kind in ('urlaub', 'krankheit', 'freistellung', 'ruhetag', 'schulung', 'sonstiges')),
   starts_at    timestamptz not null,
   ends_at      timestamptz not null,
   status       text not null default 'approved' check (status in ('requested', 'approved', 'rejected', 'cancelled')),
@@ -71,7 +71,7 @@ create index employee_absences_employee_idx on public.employee_absences using gi
 
 create table public.weekly_staff_plans (
   id            uuid primary key default gen_random_uuid(),
-  location_id   uuid references public.locations (id) on delete restrict,   -- null = both locations
+  location_id   uuid references public.locations (id) on delete restrict,   -- null = beide Standorte
   week_start    date not null check (extract(isodow from week_start) = 1),
   version       integer not null default 1 check (version >= 1),
   status        text not null default 'draft' check (status in ('draft', 'proposed', 'approved', 'published', 'archived')),
@@ -92,7 +92,7 @@ create unique index weekly_staff_plans_one_published
   on public.weekly_staff_plans (coalesce(location_id, '00000000-0000-0000-0000-000000000000'::uuid), week_start)
   where status = 'published';
 
--- Per-plan requirements: "Marco 40 ore, riposo lunedì e martedì".
+-- Vorgaben pro Plan: „Marco 40 Stunden, Ruhetag Montag und Dienstag“.
 create table public.weekly_staff_plan_targets (
   id            uuid primary key default gen_random_uuid(),
   plan_id       uuid not null references public.weekly_staff_plans (id) on delete cascade,
@@ -128,7 +128,7 @@ create table public.employee_shifts (
   updated_by    uuid,
   check (ends_at > starts_at),
   check (ends_at - starts_at <= interval '16 hours'),
-  -- work_date must be the local day the shift starts on (or the day before for very early starts)
+  -- work_date muss der lokale Tag des Schichtbeginns sein (oder der Vortag bei sehr frühem Beginn)
   check (work_date between ((starts_at at time zone 'Europe/Rome')::date - 1) and (starts_at at time zone 'Europe/Rome')::date),
   constraint employee_shifts_no_overlap_in_plan
     exclude using gist (plan_id with =, employee_id with =, tstzrange(starts_at, ends_at, '[)') with &&)
@@ -150,14 +150,14 @@ create table public.employee_shift_breaks (
 );
 
 -- -----------------------------------------------------------------------------
--- Net minutes: shift length minus unpaid breaks. Breaks must lie inside the shift.
+-- Netto-Minuten: Schichtlänge minus unbezahlte Pausen. Pausen müssen in der Schicht liegen.
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_recompute_shift_minutes(p_shift_id uuid)
 returns void
 language sql security definer
 set search_path = public, pg_temp
 as $$
-  -- no-op update: the BEFORE trigger recomputes net_minutes from the breaks
+  -- Leer-Update: Der BEFORE-Trigger berechnet net_minutes aus den Pausen neu
   update public.employee_shifts set updated_at = now() where id = p_shift_id;
 $$;
 
@@ -172,7 +172,7 @@ begin
   if tg_op in ('INSERT', 'UPDATE') then
     select * into s from public.employee_shifts where id = new.shift_id;
     if new.starts_at < s.starts_at or new.ends_at > s.ends_at then
-      raise exception 'La pausa deve essere compresa nel turno' using errcode = '23514';
+      raise exception 'Die Pause muss innerhalb der Schicht liegen' using errcode = '23514';
     end if;
   end if;
   return coalesce(new, old);
@@ -204,7 +204,7 @@ declare
 begin
   select status into v_status from public.weekly_staff_plans where id = new.plan_id;
   if v_status in ('published', 'archived') and current_setting('bigi.allow_published_edit', true) is distinct from 'on' then
-    raise exception 'Il plan è %: crearne una nuova versione per modificarlo', v_status using errcode = '23514';
+    raise exception 'Der Plan ist %: zum Ändern eine neue Version anlegen', v_status using errcode = '23514';
   end if;
   new.net_minutes := (extract(epoch from new.ends_at - new.starts_at) / 60)::int
                      - coalesce((select (sum(extract(epoch from b.ends_at - b.starts_at)) / 60)::int
@@ -222,7 +222,7 @@ language plpgsql security definer
 set search_path = public, pg_temp
 as $$
 begin
-  -- Any change to an approved plan sends it back to draft: it must be re-validated.
+  -- Jede Änderung an einem freigegebenen Plan setzt ihn auf Entwurf zurück: Er muss neu geprüft werden.
   update public.weekly_staff_plans
      set status = 'draft', approved_by = null, approved_at = null
    where id = coalesce(new.plan_id, old.plan_id) and status = 'approved';
@@ -233,7 +233,7 @@ create trigger employee_shifts_after after insert or update or delete on public.
   for each row execute function public.bigi_shift_after();
 
 -- -----------------------------------------------------------------------------
--- Settings helper
+-- Hilfsfunktion für Einstellungen
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_setting_numeric(p_key text, p_default numeric)
 returns numeric
@@ -244,8 +244,8 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- Deterministic validator
--- severity: 'error' blocks approval, 'warning' must be acknowledged, 'info'.
+-- Deterministische Prüfung
+-- severity: 'error' blockiert die Freigabe, 'warning' muss zur Kenntnis genommen werden, 'info'.
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_validate_staff_plan(p_plan_id uuid)
 returns table (severity text, code text, employee_id uuid, work_date date, message text)
@@ -261,52 +261,52 @@ declare
   v_rest_days     numeric := public.bigi_setting_numeric('staff.min_rest_days_per_week', 1);
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   select * into v_plan from public.weekly_staff_plans where id = p_plan_id;
   if v_plan.id is null then
-    raise exception 'Plan non trovato' using errcode = 'P0002';
+    raise exception 'Plan nicht gefunden' using errcode = 'P0002';
   end if;
   v_week_end := v_plan.week_start + 6;
 
-  -- Shifts outside the plan week
+  -- Schichten außerhalb der Planwoche
   return query
   select 'error', 'outside_week', s.employee_id, s.work_date,
-         format('Turno del %s fuori dalla settimana del plan', to_char(s.work_date, 'DD/MM'))
+         format('Schicht am %s liegt außerhalb der Planwoche', to_char(s.work_date, 'DD.MM.'))
     from public.employee_shifts s
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped')
      and s.work_date not between v_plan.week_start and v_week_end;
 
-  -- Location mismatch
+  -- Abweichender Standort
   return query
   select 'error', 'location_mismatch', s.employee_id, s.work_date,
-         'Turno in un locale diverso da quello del plan'
+         'Schicht an einem anderen Standort als dem des Plans'
     from public.employee_shifts s
    where s.plan_id = p_plan_id and v_plan.location_id is not null and s.location_id <> v_plan.location_id;
 
-  -- Employee not assigned to the shift location
+  -- Person ist dem Standort der Schicht nicht zugeordnet
   return query
   select 'error', 'location_not_assigned', s.employee_id, s.work_date,
-         format('%s %s non è assegnato al locale del turno', e.first_name, e.last_name)
+         format('%s %s ist dem Standort der Schicht nicht zugeordnet', e.first_name, e.last_name)
     from public.employee_shifts s
     join public.employee_profiles e on e.id = s.employee_id
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped')
      and not exists (select 1 from public.employee_locations el
                       where el.employee_id = s.employee_id and el.location_id = s.location_id and el.active);
 
-  -- Inactive employee
+  -- Inaktive Person
   return query
   select distinct 'error', 'inactive_employee', s.employee_id, null::date,
-         format('%s %s non è attivo', e.first_name, e.last_name)
+         format('%s %s ist nicht aktiv', e.first_name, e.last_name)
     from public.employee_shifts s
     join public.employee_profiles e on e.id = s.employee_id
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped') and not e.active;
 
-  -- Overlaps with approved/published plans of other locations (same plan is enforced by constraint)
+  -- Überschneidung mit freigegebenen/veröffentlichten Plänen anderer Standorte (im selben Plan per Constraint)
   return query
   select 'error', 'cross_plan_overlap', a.employee_id, a.work_date,
-         format('Sovrapposizione con un turno di un altro plan (%s–%s)',
-                to_char(b.starts_at at time zone 'Europe/Rome', 'DD/MM HH24:MI'),
+         format('Überschneidung mit einer Schicht eines anderen Plans (%s–%s)',
+                to_char(b.starts_at at time zone 'Europe/Rome', 'DD.MM. HH24:MI'),
                 to_char(b.ends_at at time zone 'Europe/Rome', 'HH24:MI'))
     from public.employee_shifts a
     join public.employee_shifts b on b.employee_id = a.employee_id and b.plan_id <> a.plan_id
@@ -315,28 +315,28 @@ begin
      and a.status not in ('cancelled', 'swapped') and b.status not in ('cancelled', 'swapped')
      and tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(b.starts_at, b.ends_at, '[)');
 
-  -- Absences
+  -- Abwesenheiten
   return query
   select 'error', 'absence', s.employee_id, s.work_date,
-         format('Turno durante assenza (%s)', ab.kind)
+         format('Schicht während einer Abwesenheit (%s)', ab.kind)
     from public.employee_shifts s
     join public.employee_absences ab on ab.employee_id = s.employee_id and ab.status = 'approved'
      and tstzrange(ab.starts_at, ab.ends_at, '[)') && tstzrange(s.starts_at, s.ends_at, '[)')
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped');
 
-  -- Requested rest dates in the plan targets
+  -- Gewünschte Ruhetage aus den Planvorgaben
   return query
   select 'error', 'rest_day', s.employee_id, s.work_date,
-         format('Turno in un giorno di riposo richiesto (%s)', to_char(s.work_date, 'TMDay DD/MM'))
+         format('Schicht an einem gewünschten Ruhetag (%s)', to_char(s.work_date, 'DD.MM.'))
     from public.employee_shifts s
     join public.weekly_staff_plan_targets t on t.plan_id = s.plan_id and t.employee_id = s.employee_id
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped')
      and s.work_date = any (t.rest_dates);
 
-  -- Unavailability (recurring weekday or specific date)
+  -- Nichtverfügbarkeit (wiederkehrender Wochentag oder bestimmtes Datum)
   return query
   select 'warning', 'unavailable', s.employee_id, s.work_date,
-         coalesce('Indisponibilità: ' || av.note, 'Turno in una fascia di indisponibilità')
+         coalesce('Nicht verfügbar: ' || av.note, 'Schicht in einem Zeitraum der Nichtverfügbarkeit')
     from public.employee_shifts s
     join public.employee_availability av on av.employee_id = s.employee_id and av.kind in ('unavailable', 'preferred_off')
    where s.plan_id = p_plan_id and s.status not in ('cancelled', 'swapped')
@@ -347,7 +347,7 @@ begin
             (s.starts_at at time zone 'Europe/Rome')::time < av.end_time
         and (s.ends_at at time zone 'Europe/Rome')::time > av.start_time));
 
-  -- Rest between consecutive shifts (includes previous approved/published plans)
+  -- Ruhezeit zwischen aufeinanderfolgenden Schichten (inkl. vorheriger freigegebener/veröffentlichter Pläne)
   return query
   with shifts as (
     select s.id, s.plan_id, s.employee_id, s.work_date, s.starts_at, s.ends_at
@@ -369,16 +369,16 @@ begin
      order by c.employee_id, c.valid_from desc
   )
   select 'error', 'min_rest', q.employee_id, q.work_date,
-         format('Riposo di %s ore tra due turni (minimo %s)',
+         format('Ruhezeit von %s Stunden zwischen zwei Schichten (mindestens %s)',
                 round(extract(epoch from q.starts_at - q.prev_end) / 3600, 1),
                 coalesce(ct.min_rest_hours, v_min_rest))
     from seq q
     left join contract ct on ct.employee_id = q.employee_id
    where q.plan_id = p_plan_id and q.prev_end is not null
-     and q.prev_date is distinct from q.work_date            -- split shifts on the same day are fine
+     and q.prev_date is distinct from q.work_date            -- geteilte Dienste am selben Tag sind erlaubt
      and q.starts_at - q.prev_end < make_interval(secs => coalesce(ct.min_rest_hours, v_min_rest) * 3600);
 
-  -- Daily hours and breaks
+  -- Tagesstunden und Pausen
   return query
   with daily as (
     select s.employee_id, s.work_date, sum(s.net_minutes) as minutes,
@@ -395,16 +395,16 @@ begin
      order by c.employee_id, c.valid_from desc
   )
   select 'error', 'max_daily_hours', d.employee_id, d.work_date,
-         format('%s ore nette nel giorno (massimo %s)', round(d.minutes / 60.0, 2), coalesce(ct.max_daily_hours, v_max_daily))
+         format('%s Nettostunden am Tag (maximal %s)', round(d.minutes / 60.0, 2), coalesce(ct.max_daily_hours, v_max_daily))
     from daily d left join contract ct on ct.employee_id = d.employee_id
    where d.minutes / 60.0 > coalesce(ct.max_daily_hours, v_max_daily)
   union all
   select 'warning', 'break_required', d.employee_id, d.work_date,
-         format('Turno di %s ore senza pausa registrata', round(d.longest_shift_h, 1))
+         format('Schicht von %s Stunden ohne erfasste Pause', round(d.longest_shift_h, 1))
     from daily d
    where d.longest_shift_h > v_break_after and not d.has_break;
 
-  -- Weekly hours vs plan target or contract
+  -- Wochenstunden gegenüber Planvorgabe oder Vertrag
   return query
   with weekly as (
     select s.employee_id, sum(s.net_minutes) / 60.0 as hours, count(distinct s.work_date) as days
@@ -420,29 +420,29 @@ begin
     select coalesce(w.employee_id, t.employee_id) as employee_id,
            coalesce(w.hours, 0) as hours, coalesce(w.days, 0) as days,
            coalesce(t.target_hours, ct.weekly_hours) as target,
-           case when t.target_hours is not null then 'richieste' else 'contrattuali' end as kind,
+           case when t.target_hours is not null then 'vorgegebenen' else 'vertraglichen' end as kind,
            coalesce(ct.rest_days_per_week, v_rest_days) as rest_days
       from weekly w
       full join (select * from public.weekly_staff_plan_targets where plan_id = p_plan_id) t on t.employee_id = w.employee_id
       left join contract ct on ct.employee_id = coalesce(w.employee_id, t.employee_id)
   )
   select 'warning', 'weekly_hours', r.employee_id, null::date,
-         format('%s ore pianificate su %s %s (differenza %s)', round(r.hours, 2), r.target, r.kind,
+         format('%s geplante Stunden bei %s %s (Differenz %s)', round(r.hours, 2), r.target, r.kind,
                 to_char(round(r.hours - r.target, 2), 'SG990.00'))
     from required r
    where r.target is not null and abs(r.hours - r.target) >= 0.25
   union all
-  select 'info', 'no_contract', r.employee_id, null::date, 'Nessun contratto valido registrato'
+  select 'info', 'no_contract', r.employee_id, null::date, 'Kein gültiger Vertrag erfasst'
     from required r where r.target is null
   union all
   select 'error', 'rest_days', r.employee_id, null::date,
-         format('%s giorni lavorati: minimo %s giorni di riposo', r.days, r.rest_days)
+         format('%s Arbeitstage: mindestens %s Ruhetage erforderlich', r.days, r.rest_days)
     from required r where r.days > 7 - r.rest_days;
 end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Plan lifecycle
+-- Lebenszyklus des Plans
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_set_staff_plan_status(p_plan_id uuid, p_status text)
 returns void
@@ -454,17 +454,17 @@ declare
   v_errors integer;
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   select * into v_plan from public.weekly_staff_plans where id = p_plan_id for update;
   if v_plan.id is null then
-    raise exception 'Plan non trovato' using errcode = 'P0002';
+    raise exception 'Plan nicht gefunden' using errcode = 'P0002';
   end if;
 
   if p_status in ('approved', 'published') then
     select count(*) into v_errors from public.bigi_validate_staff_plan(p_plan_id) v where v.severity = 'error';
     if v_errors > 0 then
-      raise exception 'Il plan contiene % errori bloccanti', v_errors using errcode = '23514';
+      raise exception 'Der Plan enthält % blockierende Fehler', v_errors using errcode = '23514';
     end if;
   end if;
 
@@ -473,11 +473,11 @@ begin
     or (v_plan.status = 'proposed'  and p_status in ('draft', 'approved', 'archived'))
     or (v_plan.status = 'approved'  and p_status in ('draft', 'published', 'archived'))
     or (v_plan.status = 'published' and p_status = 'archived')) then
-    raise exception 'Transizione non consentita: % → %', v_plan.status, p_status using errcode = '23514';
+    raise exception 'Statuswechsel nicht erlaubt: % → %', v_plan.status, p_status using errcode = '23514';
   end if;
 
   if p_status = 'published' then
-    -- the previously published version of the same week is archived
+    -- die zuvor veröffentlichte Version derselben Woche wird archiviert
     update public.weekly_staff_plans
        set status = 'archived'
      where status = 'published' and week_start = v_plan.week_start and id <> v_plan.id
@@ -493,7 +493,7 @@ begin
 end;
 $$;
 
--- New editable version of a plan (published plans are never edited in place).
+-- Neue bearbeitbare Version eines Plans (veröffentlichte Pläne werden nie direkt geändert).
 create or replace function public.bigi_clone_staff_plan(p_plan_id uuid)
 returns uuid
 language plpgsql security definer
@@ -506,11 +506,11 @@ declare
   v_new_shift uuid;
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   select * into v_src from public.weekly_staff_plans where id = p_plan_id;
   if v_src.id is null then
-    raise exception 'Plan non trovato' using errcode = 'P0002';
+    raise exception 'Plan nicht gefunden' using errcode = 'P0002';
   end if;
 
   insert into public.weekly_staff_plans (location_id, week_start, version, status, source, based_on, notes)
@@ -537,7 +537,7 @@ begin
 end;
 $$;
 
--- Employee self-service: own shifts from published plans only.
+-- Selbstauskunft für Mitarbeitende: nur eigene Schichten veröffentlichter Pläne.
 create or replace function public.bigi_my_shifts(p_from date, p_to date)
 returns table (shift_id uuid, location_id uuid, work_date date, starts_at timestamptz, ends_at timestamptz,
                role text, net_minutes integer, breaks jsonb)
@@ -548,10 +548,10 @@ declare
   v_employee uuid := public.bigi_current_employee_id();
 begin
   if v_employee is null or not public.bigi_has_permission('shifts.view_own') then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   if p_to < p_from or p_to - p_from > 62 then
-    raise exception 'Intervallo non valido' using errcode = '22023';
+    raise exception 'Ungültiger Zeitraum' using errcode = '22023';
   end if;
   return query
     select s.id, s.location_id, s.work_date, s.starts_at, s.ends_at, s.role, s.net_minutes,
@@ -566,7 +566,7 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Triggers, RLS (admin only; employees use bigi_my_shifts)
+-- Trigger, RLS (nur Admin; Mitarbeitende nutzen bigi_my_shifts)
 -- -----------------------------------------------------------------------------
 do $$
 declare
@@ -588,7 +588,7 @@ begin
 end;
 $$;
 
--- Status changes go through bigi_set_staff_plan_status (validation gate).
+-- Statuswechsel laufen über bigi_set_staff_plan_status (Prüfungsschranke).
 create or replace function public.bigi_guard_plan_status()
 returns trigger
 language plpgsql
@@ -599,7 +599,7 @@ begin
      and current_setting('bigi.plan_status_rpc', true) is distinct from 'on'
      and pg_trigger_depth() = 1
      and auth.uid() is not null then
-    raise exception 'Usare bigi_set_staff_plan_status per approvare o pubblicare' using errcode = '42501';
+    raise exception 'Zum Freigeben oder Veröffentlichen bigi_set_staff_plan_status verwenden' using errcode = '42501';
   end if;
   return new;
 end;
@@ -607,7 +607,7 @@ $$;
 create trigger weekly_staff_plans_guard_status before update on public.weekly_staff_plans
   for each row execute function public.bigi_guard_plan_status();
 
--- the RPC marks its own transaction so the guard lets it through
+-- Die RPC markiert ihre eigene Transaktion, damit die Schranke sie durchlässt
 create or replace function public.bigi_set_staff_plan_status_rpc(p_plan_id uuid, p_status text)
 returns void
 language plpgsql security definer
@@ -632,7 +632,7 @@ begin
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
-  -- internal entry points
+  -- interne Einstiegspunkte
   revoke all on function public.bigi_set_staff_plan_status(uuid, text) from public, anon, authenticated;
   revoke all on function public.bigi_recompute_shift_minutes(uuid) from public, anon, authenticated;
 end;

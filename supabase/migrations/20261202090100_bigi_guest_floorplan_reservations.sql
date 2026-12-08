@@ -1,16 +1,16 @@
 -- =============================================================================
--- BIGI — Migration 02: Floor plans, Guest memory (CRM), Smart reservations
+-- BIGI — Migration 02: Tischpläne, Gästegedächtnis (CRM), intelligente Reservierungen
 --
--- Design:
---   * restaurant_tables  = permanent identity of a table (never hard-deleted).
---   * floor_plan_versions + floor_plan_elements = layouts (seasonal, restorable).
---   * reservation_tables carries a tstzrange with an EXCLUDE constraint, so two
---     active reservations can never hold the same table at overlapping times,
---     even under concurrent writes.
+-- Aufbau:
+--   * restaurant_tables  = dauerhafte Identität eines Tisches (wird nie physisch gelöscht).
+--   * floor_plan_versions + floor_plan_elements = Anordnungen (saisonal, wiederherstellbar).
+--   * reservation_tables enthält einen tstzrange mit EXCLUDE-Constraint: Zwei aktive
+--     Reservierungen können denselben Tisch nie zu überlappenden Zeiten belegen,
+--     auch nicht bei gleichzeitigen Schreibzugriffen.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- Floor plan
+-- Tischplan
 -- -----------------------------------------------------------------------------
 create table public.restaurant_areas (
   id           uuid primary key default gen_random_uuid(),
@@ -30,8 +30,8 @@ create table public.restaurant_tables (
   id              uuid primary key default gen_random_uuid(),
   location_id     uuid not null references public.locations (id) on delete restrict,
   area_id         uuid not null references public.restaurant_areas (id) on delete restrict,
-  code            text not null check (length(trim(code)) between 1 and 30),   -- e.g. I1, E1, S7, Garten 4
-  display_number  text,                                                       -- what is printed on the table
+  code            text not null check (length(trim(code)) between 1 and 30),   -- z. B. I1, E1, S7, Garten 4
+  display_number  text,                                                       -- die Nummer auf dem Tisch
   label           text,
   shape           text not null default 'square'
                     check (shape in ('square', 'rectangle', 'round', 'oval', 'high', 'long')),
@@ -89,7 +89,7 @@ create table public.floor_plan_elements (
 create unique index floor_plan_elements_table_uq on public.floor_plan_elements (version_id, table_id) where table_id is not null;
 
 -- -----------------------------------------------------------------------------
--- Guest memory
+-- Gästegedächtnis
 -- -----------------------------------------------------------------------------
 create table public.customers (
   id                     uuid primary key default gen_random_uuid(),
@@ -99,7 +99,7 @@ create table public.customers (
   email                  text,
   preferred_location_id  uuid references public.locations (id) on delete set null,
   operational_notes      text,
-  occasions              jsonb not null default '[]'::jsonb,  -- only if voluntarily communicated
+  occasions              jsonb not null default '[]'::jsonb,  -- nur wenn freiwillig mitgeteilt
   privacy_basis          text check (privacy_basis in ('consent', 'contract', 'legitimate_interest')),
   consent_at             timestamptz,
   retention_until        date,
@@ -119,7 +119,7 @@ create table public.customer_preferences (
   category      text not null check (category in ('area', 'dish', 'drink', 'seating', 'service', 'dietary', 'other')),
   value         text not null check (length(trim(value)) between 1 and 300),
   condition     text,
-  -- explicit = stated by the guest; observed = habit seen by staff; ai_suggestion = inferred, unconfirmed
+  -- explicit = vom Gast mitgeteilt; observed = vom Personal beobachtete Gewohnheit; ai_suggestion = abgeleitet, unbestätigt
   source        text not null check (source in ('explicit', 'observed', 'ai_suggestion')),
   confirmed_at  timestamptz,
   confirmed_by  uuid,
@@ -181,11 +181,11 @@ create table public.customer_visits (
   updated_by      uuid
 );
 create index customer_visits_customer_idx on public.customer_visits (customer_id, visited_at desc);
--- Spend history is intentionally NOT stored here: it is financial data and is
--- derived for the direction only from sales/POS data.
+-- Der Umsatzverlauf wird hier bewusst NICHT gespeichert: Er ist Finanzdatum und
+-- wird nur für die Geschäftsleitung aus Verkaufs-/Kassendaten abgeleitet.
 
 -- -----------------------------------------------------------------------------
--- Reservations
+-- Reservierungen
 -- -----------------------------------------------------------------------------
 create table public.reservations (
   id                uuid primary key default gen_random_uuid(),
@@ -242,14 +242,14 @@ create table public.reservation_events (
 );
 create index reservation_events_reservation_idx on public.reservation_events (reservation_id, occurred_at);
 
--- Reservation status → whether its tables are held.
+-- Reservierungsstatus → ob die Tische belegt bleiben.
 create or replace function public.bigi_reservation_holds_tables(p_status text)
 returns boolean language sql immutable as $$
   select p_status in ('requested', 'confirmed', 'seated');
 $$;
 
--- reservation_tables: derive period/active/location from the reservation and
--- validate the table belongs to the same location and is usable.
+-- reservation_tables: Zeitraum/aktiv/Standort aus der Reservierung übernehmen und
+-- prüfen, dass der Tisch zum selben Standort gehört und nutzbar ist.
 create or replace function public.bigi_reservation_tables_fill()
 returns trigger
 language plpgsql security definer
@@ -262,10 +262,10 @@ begin
   select * into r from public.reservations where id = new.reservation_id;
   select * into t from public.restaurant_tables where id = new.table_id;
   if t.id is null or t.location_id <> r.location_id then
-    raise exception 'Il tavolo non appartiene al locale della prenotazione' using errcode = '23514';
+    raise exception 'Der Tisch gehört nicht zum Standort der Reservierung' using errcode = '23514';
   end if;
   if tg_op = 'INSERT' and (not t.active or t.status <> 'available') then
-    raise exception 'Il tavolo % non è disponibile', t.code using errcode = '23514';
+    raise exception 'Tisch % ist nicht verfügbar', t.code using errcode = '23514';
   end if;
   new.location_id := r.location_id;
   new.period := tstzrange(r.starts_at, r.ends_at, '[)');
@@ -276,7 +276,7 @@ $$;
 create trigger reservation_tables_fill before insert or update on public.reservation_tables
   for each row execute function public.bigi_reservation_tables_fill();
 
--- Keep reservation_tables in sync when time or status changes.
+-- reservation_tables synchron halten, wenn sich Zeit oder Status ändern.
 create or replace function public.bigi_reservations_sync_tables()
 returns trigger
 language plpgsql security definer
@@ -302,7 +302,7 @@ $$;
 create trigger reservations_sync_tables after update on public.reservations
   for each row execute function public.bigi_reservations_sync_tables();
 
--- A table with future reservations cannot be deactivated.
+-- Ein Tisch mit künftigen Reservierungen kann nicht deaktiviert werden.
 create or replace function public.bigi_guard_table_deactivation()
 returns trigger
 language plpgsql security definer
@@ -316,7 +316,7 @@ begin
       from public.reservation_tables rt
      where rt.table_id = old.id and rt.active and upper(rt.period) > now();
     if v_count > 0 then
-      raise exception 'Il tavolo % ha % prenotazioni future: riassegnarle prima di disattivarlo', old.code, v_count
+      raise exception 'Tisch % hat % künftige Reservierungen: diese vor dem Deaktivieren umbuchen', old.code, v_count
         using errcode = '23514';
     end if;
   end if;
@@ -330,7 +330,7 @@ create trigger restaurant_tables_guard before update on public.restaurant_tables
   for each row execute function public.bigi_guard_table_deactivation();
 
 -- -----------------------------------------------------------------------------
--- RPC: availability, creation, cancellation
+-- RPC: Verfügbarkeit, Anlegen, Stornieren
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_find_available_tables(
   p_location uuid, p_starts_at timestamptz, p_ends_at timestamptz, p_party_size integer default null)
@@ -340,16 +340,16 @@ set search_path = public, pg_temp
 as $$
 begin
   if not public.bigi_has_permission('reservations.manage', p_location) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   if p_ends_at <= p_starts_at then
-    raise exception 'Intervallo non valido' using errcode = '22023';
+    raise exception 'Ungültiger Zeitraum' using errcode = '22023';
   end if;
   return query
     select t.id, t.code, a.name, a.kind, t.seats, t.shape
       from public.restaurant_tables t
       join public.restaurant_areas a on a.id = t.area_id
-      -- only tables placed in the active layout
+      -- nur Tische, die in der aktiven Anordnung platziert sind
       join public.floor_plan_versions v on v.location_id = t.location_id and v.is_active
       join public.floor_plan_elements e on e.version_id = v.id and e.table_id = t.id
      where t.location_id = p_location and t.active and t.status = 'available' and a.active
@@ -386,7 +386,7 @@ declare
   v_count    integer;
 begin
   if not public.bigi_has_permission('reservations.manage', p_location) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
 
   if p_idempotency_key is not null then
@@ -400,7 +400,7 @@ begin
                         (select (value #>> '{}')::int from public.company_settings where key = 'reservations.default_minutes'),
                         120);
   if v_minutes not between 15 and 720 then
-    raise exception 'Durata non valida' using errcode = '22023';
+    raise exception 'Ungültige Dauer' using errcode = '22023';
   end if;
 
   if p_table_ids is not null and cardinality(p_table_ids) > 0 then
@@ -408,10 +408,10 @@ begin
       from public.restaurant_tables
      where id = any (p_table_ids) and location_id = p_location and active;
     if v_count <> cardinality(array(select distinct unnest(p_table_ids))) then
-      raise exception 'Tavoli non validi per questo locale' using errcode = '22023';
+      raise exception 'Ungültige Tische für diesen Standort' using errcode = '22023';
     end if;
     if v_seats < p_party_size then
-      raise exception 'Capienza insufficiente: % posti per % persone', v_seats, p_party_size using errcode = '23514';
+      raise exception 'Zu wenig Plätze: % Plätze für % Personen', v_seats, p_party_size using errcode = '23514';
     end if;
   end if;
 
@@ -427,7 +427,7 @@ begin
     select v_id, tid, p_location, tstzrange(p_starts_at, p_starts_at + make_interval(mins => v_minutes), '[)')
       from (select distinct unnest(p_table_ids) as tid) s;
   exception when exclusion_violation then
-    raise exception 'Tavolo già occupato in questa fascia oraria' using errcode = '23P01';
+    raise exception 'Tisch in diesem Zeitraum bereits belegt' using errcode = '23P01';
   end;
 
   insert into public.reservation_events (reservation_id, event_type, payload)
@@ -447,21 +447,21 @@ declare
 begin
   select location_id into v_location from public.reservations where id = p_reservation_id for update;
   if v_location is null then
-    raise exception 'Prenotazione non trovata' using errcode = 'P0002';
+    raise exception 'Reservierung nicht gefunden' using errcode = 'P0002';
   end if;
   if not public.bigi_has_permission('reservations.manage', v_location) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   update public.reservations
      set status = 'cancelled', cancelled_at = now(), cancel_reason = p_reason
    where id = p_reservation_id and status in ('requested', 'confirmed');
   if not found then
-    raise exception 'La prenotazione non è cancellabile nello stato attuale' using errcode = '23514';
+    raise exception 'Die Reservierung kann in ihrem aktuellen Status nicht storniert werden' using errcode = '23514';
   end if;
 end;
 $$;
 
--- Live status per table for the floor plan view.
+-- Live-Status pro Tisch für die Tischplan-Ansicht.
 create or replace function public.bigi_floor_status(p_location uuid, p_at timestamptz default now())
 returns table (table_id uuid, code text, state text, reservation_id uuid, guest_name text,
                party_size integer, starts_at timestamptz, vip_level text)
@@ -471,7 +471,7 @@ as $$
 begin
   if not (public.bigi_has_permission('reservations.manage', p_location)
           or public.bigi_has_permission('floor_plan.edit', p_location)) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   return query
     select t.id, t.code,
@@ -499,7 +499,7 @@ begin
 end;
 $$;
 
--- Activate a layout version (atomic: exactly one active per location).
+-- Eine Anordnung aktivieren (atomar: genau eine aktive pro Standort).
 create or replace function public.bigi_activate_floor_plan(p_version_id uuid)
 returns void
 language plpgsql security definer
@@ -510,10 +510,10 @@ declare
 begin
   select location_id into v_location from public.floor_plan_versions where id = p_version_id for update;
   if v_location is null then
-    raise exception 'Versione non trovata' using errcode = 'P0002';
+    raise exception 'Version nicht gefunden' using errcode = 'P0002';
   end if;
   if not public.bigi_has_permission('floor_plan.edit', v_location) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('bigi_floor:' || v_location::text, 0));
   update public.floor_plan_versions set is_active = false where location_id = v_location and is_active and id <> p_version_id;
@@ -521,7 +521,7 @@ begin
 end;
 $$;
 
--- Copy a layout into a new (inactive) version: seasonal configs and restore points.
+-- Eine Anordnung in eine neue (inaktive) Version kopieren: Saisonkonfigurationen und Wiederherstellungspunkte.
 create or replace function public.bigi_clone_floor_plan(p_version_id uuid, p_name text, p_season text default null)
 returns uuid
 language plpgsql security definer
@@ -533,10 +533,10 @@ declare
 begin
   select * into v_src from public.floor_plan_versions where id = p_version_id;
   if v_src.id is null then
-    raise exception 'Versione non trovata' using errcode = 'P0002';
+    raise exception 'Version nicht gefunden' using errcode = 'P0002';
   end if;
   if not public.bigi_has_permission('floor_plan.edit', v_src.location_id) then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   insert into public.floor_plan_versions (location_id, name, season, canvas_width, canvas_height, based_on)
   values (v_src.location_id, p_name, coalesce(p_season, v_src.season), v_src.canvas_width, v_src.canvas_height, v_src.id)
@@ -548,7 +548,7 @@ begin
 end;
 $$;
 
--- GDPR: anonymize a guest while keeping aggregate history.
+-- DSGVO: Gast anonymisieren, aggregierte Historie bleibt erhalten.
 create or replace function public.bigi_anonymize_customer(p_customer_id uuid)
 returns void
 language plpgsql security definer
@@ -556,22 +556,22 @@ set search_path = public, pg_temp
 as $$
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   update public.customers
-     set first_name = 'Anonimo', last_name = null, phone = null, email = null,
+     set first_name = 'Anonym', last_name = null, phone = null, email = null,
          operational_notes = null, occasions = '[]'::jsonb, anonymized_at = now(), active = false
    where id = p_customer_id;
   update public.customer_preferences set active = false where customer_id = p_customer_id;
   update public.customer_table_preferences set active = false where customer_id = p_customer_id;
-  update public.reservations set guest_name = 'Anonimo', guest_phone = null, notes = null, special_requests = null
+  update public.reservations set guest_name = 'Anonym', guest_phone = null, notes = null, special_requests = null
    where customer_id = p_customer_id;
   update public.customer_visits set notes = null where customer_id = p_customer_id;
 end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Triggers: touch + audit
+-- Trigger: Zeitstempel + Audit
 -- -----------------------------------------------------------------------------
 do $$
 declare
@@ -616,7 +616,7 @@ begin
 end;
 $$;
 
--- Floor plan: read with reservations or floor plan permission, write with floor_plan.edit.
+-- Tischplan: lesen mit Reservierungs- oder Tischplan-Recht, schreiben mit floor_plan.edit.
 create policy restaurant_areas_read on public.restaurant_areas for select to authenticated
   using (public.bigi_has_permission('reservations.manage', location_id) or public.bigi_has_permission('floor_plan.edit', location_id));
 create policy restaurant_areas_edit on public.restaurant_areas for all to authenticated
@@ -642,7 +642,7 @@ create policy floor_plan_elements_edit on public.floor_plan_elements for all to 
   using (exists (select 1 from public.floor_plan_versions v where v.id = version_id and public.bigi_has_permission('floor_plan.edit', v.location_id)))
   with check (exists (select 1 from public.floor_plan_versions v where v.id = version_id and public.bigi_has_permission('floor_plan.edit', v.location_id)));
 
--- Customers: company-wide records, readable by staff with customers.read or reservations.manage.
+-- Gäste: standortübergreifende Datensätze, lesbar für Personal mit customers.read oder reservations.manage.
 create policy customers_read on public.customers for select to authenticated
   using (anonymized_at is null and (public.bigi_has_permission('customers.read') or public.bigi_has_permission('reservations.manage')));
 create policy customers_insert on public.customers for insert to authenticated
@@ -650,7 +650,7 @@ create policy customers_insert on public.customers for insert to authenticated
 
 create policy customer_preferences_read on public.customer_preferences for select to authenticated
   using (active and (public.bigi_has_permission('customers.read') or public.bigi_has_permission('reservations.manage')));
--- Staff can only record explicit/observed preferences; ai_suggestion rows come from the backend.
+-- Personal darf nur ausdrückliche/beobachtete Vorlieben erfassen; ai_suggestion-Zeilen kommen vom Backend.
 create policy customer_preferences_insert on public.customer_preferences for insert to authenticated
   with check (public.bigi_has_permission('customers.preferences.write') and source in ('explicit', 'observed'));
 
@@ -665,7 +665,7 @@ create policy customer_vip_status_read on public.customer_vip_status for select 
 create policy customer_visits_read on public.customer_visits for select to authenticated
   using (public.bigi_has_permission('customers.read', location_id) or public.bigi_has_permission('reservations.manage', location_id));
 
--- Reservations: location-scoped. Creation goes through bigi_create_reservation (tables + checks).
+-- Reservierungen: standortbezogen. Anlegen über bigi_create_reservation (Tische + Prüfungen).
 create policy reservations_read on public.reservations for select to authenticated
   using (public.bigi_has_permission('reservations.manage', location_id));
 create policy reservations_update on public.reservations for update to authenticated

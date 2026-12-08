@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Applies the BIGI migrations to a throw-away PostgreSQL database that mimics
-# the existing Supabase schema (supabase/tests/stub), then runs the SQL tests.
+# Spielt die BIGI-Migrationen in eine Wegwerf-PostgreSQL-Datenbank ein, die das
+# bestehende Supabase-Schema nachbildet (supabase/tests/stub), und führt dann die SQL-Tests aus.
 #
-#   PGHOST/PGPORT/PGUSER: a local PostgreSQL 15+ superuser connection
-#   (needs the btree_gist and pgcrypto contrib extensions).
+#   PGHOST/PGPORT/PGUSER: lokale PostgreSQL-15+-Verbindung als Superuser
+#   (benötigt die contrib-Erweiterungen btree_gist und pgcrypto).
 #
-# Usage: scripts/test-db.sh            # creates and drops database bigi_test
-#        KEEP_DB=1 scripts/test-db.sh  # leave the database for inspection
+# Aufruf: scripts/test-db.sh            # legt Datenbank bigi_test an und löscht sie wieder
+#         KEEP_DB=1 scripts/test-db.sh  # Datenbank zur Ansicht behalten
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,13 +18,13 @@ createdb "$DB"
 cleanup() { [[ "${KEEP_DB:-0}" == "1" ]] || dropdb --if-exists "$DB"; }
 trap cleanup EXIT
 
-echo "→ Supabase stub + existing-schema fixtures"
+echo "→ Supabase-Stub + Testdaten des bestehenden Schemas"
 "${PSQL[@]}" -d "$DB" -c "create extension if not exists pgcrypto" >/dev/null
 "${PSQL[@]}" -d "$DB" -f "$ROOT/supabase/tests/stub/00_supabase_stub.sql"
 "${PSQL[@]}" -d "$DB" -f "$ROOT/supabase/tests/stub/10_fixtures.sql"
 "${PSQL[@]}" -d "$DB" -f "$ROOT/supabase/tests/stub/20_test_helpers.sql"
 
-echo "→ Migrations"
+echo "→ Migrationen"
 for f in "$ROOT"/supabase/migrations/*.sql; do
   echo "   $(basename "$f")"
   "${PSQL[@]}" -d "$DB" -1 -f "$f"
@@ -34,7 +34,7 @@ echo "→ Tests"
 status=0
 for f in "$ROOT"/supabase/tests/sql/*.sql; do
   name="$(basename "$f")"
-  # every test file runs in its own transaction and is rolled back
+  # jede Testdatei läuft in einer eigenen Transaktion und wird zurückgerollt
   if out=$("${PSQL[@]}" -d "$DB" -c "begin" -f "$f" -c "rollback" 2>&1); then
     echo "   ✔ $name"
     [[ -n "${VERBOSE:-}" ]] && echo "$out"

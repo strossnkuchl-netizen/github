@@ -1,18 +1,18 @@
 -- =============================================================================
--- BIGI — Inventario dello schema esistente (sola lettura)
+-- BIGI — Inventur des bestehenden Schemas (nur lesend)
 --
--- Eseguire nel SQL Editor del progetto Supabase "bistro-business-control-ai"
--- PRIMA di applicare le migrazioni BIGI (blueprint §32). Non modifica nulla.
--- Salvare l'output in docs/inventory/<data>.md e verificare:
---   * i tipi degli id di profiles / locations / products / suppliers (devono essere uuid);
---   * i valori di profiles.role ('admin' / 'employee');
---   * la colonna del prezzo di acquisto in products (company_settings.products.cost_column);
---   * le firme di move_stock / apply_stock_movement (per collegare le azioni AI di magazzino);
---   * che nessuna delle tabelle nuove esista già.
--- In alternativa: `supabase db pull` per versionare lo schema remoto come baseline.
+-- Im SQL-Editor des Supabase-Projekts "bistro-business-control-ai" ausführen,
+-- BEVOR die BIGI-Migrationen eingespielt werden (Blueprint §32). Ändert nichts.
+-- Ausgabe in docs/inventory/<datum>.md speichern und prüfen:
+--   * die id-Typen von profiles / locations / products / suppliers (müssen uuid sein);
+--   * die Werte von profiles.role ('admin' / 'employee');
+--   * die Einkaufspreisspalte in products (company_settings.products.cost_column);
+--   * die Signaturen von move_stock / apply_stock_movement (zur Anbindung der KI-Lageraktionen);
+--   * dass keine der neuen Tabellen bereits existiert.
+-- Alternativ: `supabase db pull`, um das entfernte Schema als Ausgangsbasis zu versionieren.
 -- =============================================================================
 
--- 1. Tabelle e viste con numero di righe stimato e stato RLS
+-- 1. Tabellen und Views mit geschätzter Zeilenzahl und RLS-Status
 select c.relname as name,
        case c.relkind when 'r' then 'table' when 'v' then 'view' when 'm' then 'matview' when 'p' then 'partitioned' end as kind,
        c.reltuples::bigint as est_rows,
@@ -23,22 +23,22 @@ select c.relname as name,
  where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p')
  order by kind, name;
 
--- 2. Colonne
+-- 2. Spalten
 select table_name, ordinal_position, column_name, data_type, udt_name, is_nullable, column_default
   from information_schema.columns
  where table_schema = 'public'
  order by table_name, ordinal_position;
 
--- 3. Vincoli (PK, FK, UNIQUE, CHECK, EXCLUDE)
+-- 3. Constraints (PK, FK, UNIQUE, CHECK, EXCLUDE)
 select conrelid::regclass as table_name, conname, contype, pg_get_constraintdef(oid) as definition
   from pg_constraint
  where connamespace = 'public'::regnamespace
  order by conrelid::regclass::text, contype, conname;
 
--- 4. Indici
+-- 4. Indizes
 select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' order by tablename, indexname;
 
--- 5. Funzioni / RPC con firma, sicurezza e search_path
+-- 5. Funktionen / RPCs mit Signatur, Sicherheit und search_path
 select p.proname as function_name,
        pg_get_function_identity_arguments(p.oid) as arguments,
        pg_get_function_result(p.oid) as returns,
@@ -50,17 +50,17 @@ select p.proname as function_name,
  where p.pronamespace = 'public'::regnamespace
  order by p.proname;
 
--- 6. Grant di esecuzione sulle funzioni (chi può chiamare cosa via API)
+-- 6. Ausführungsrechte der Funktionen (wer darf was über die API aufrufen)
 select routine_name, grantee, privilege_type
   from information_schema.routine_privileges
  where routine_schema = 'public' and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')
  order by routine_name, grantee;
 
--- 7. Policy RLS
+-- 7. RLS-Policies
 select tablename, policyname, permissive, roles, cmd, qual, with_check
   from pg_policies where schemaname = 'public' order by tablename, policyname;
 
--- 8. Tabelle con RLS disattivata (da correggere: esposte via API)
+-- 8. Tabellen ohne RLS (zu korrigieren: über die API erreichbar)
 select c.relname from pg_class c
  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity;
 
@@ -69,37 +69,37 @@ select event_object_table as table_name, trigger_name, action_timing, event_mani
   from information_schema.triggers where trigger_schema = 'public'
  order by table_name, trigger_name;
 
--- 10. Definizione delle viste (stock_alerts, inventory_dashboard, monthly_income_statement, ...)
+-- 10. Definition der Views (stock_alerts, inventory_dashboard, monthly_income_statement, ...)
 select viewname, definition from pg_views where schemaname = 'public' order by viewname;
 
--- 11. Viste: security_invoker attivo? (le viste senza security_invoker ignorano la RLS del chiamante)
+-- 11. Views: security_invoker aktiv? (Views ohne security_invoker ignorieren die RLS des Aufrufers)
 select c.relname as view_name, coalesce(c.reloptions::text, '') as options
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
  order by 1;
 
--- 12. Privilegi di tabella per i ruoli API
+-- 12. Tabellenrechte der API-Rollen
 select table_name, grantee, string_agg(privilege_type, ', ' order by privilege_type) as privileges
   from information_schema.role_table_grants
  where table_schema = 'public' and grantee in ('anon', 'authenticated')
  group by table_name, grantee order by table_name, grantee;
 
--- 13. Bucket di Storage e policy
+-- 13. Storage-Buckets und Policies
 select id, name, public, file_size_limit, allowed_mime_types from storage.buckets order by name;
 select policyname, cmd, roles, qual, with_check from pg_policies where schemaname = 'storage' order by policyname;
 
--- 14. Estensioni
+-- 14. Erweiterungen
 select extname, extversion from pg_extension order by extname;
 
--- 15. Migrazioni registrate dalla CLI (se usata)
+-- 15. Von der CLI registrierte Migrationen (falls verwendet)
 select version, name from supabase_migrations.schema_migrations order by version;
 
--- 16. Valori di ruolo presenti
+-- 16. Vorhandene Rollenwerte
 select role::text, count(*) from public.profiles group by 1;
 
--- 17. Locali (per il seed delle planimetrie)
+-- 17. Standorte (für den Tischplan-Seed)
 select * from public.locations;
 
--- 18. Collisioni con le tabelle introdotte dalle migrazioni BIGI
+-- 18. Kollisionen mit den von den BIGI-Migrationen eingeführten Tabellen
 select table_name from information_schema.tables
  where table_schema = 'public' and table_name in (
    'permission_catalog', 'user_permissions', 'employee_profiles', 'employee_locations', 'company_settings',

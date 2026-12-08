@@ -1,11 +1,11 @@
 -- =============================================================================
--- BIGI — Migration 05: AI action engine (propose → confirm → execute → audit)
+-- BIGI — Migration 05: KI-Aktionsmodul (vorschlagen → bestätigen → ausführen → protokollieren)
 --
--- The AI never writes business data directly. It can only create a PENDING
--- proposal through bigi_propose_action(). The human confirms with
--- bigi_decide_action(), which re-checks the CURRENT user's permissions and
--- executes the action in one transaction, tagged origin = 'ai' in audit_logs.
--- A proposal can be executed at most once (row lock + status check).
+-- Die KI schreibt nie direkt Geschäftsdaten. Sie kann über bigi_propose_action()
+-- nur einen OFFENEN Vorschlag anlegen. Der Mensch bestätigt mit
+-- bigi_decide_action(); dabei werden die Berechtigungen des AKTUELLEN Benutzers erneut geprüft
+-- und die Aktion in einer Transaktion ausgeführt, in audit_logs mit origin = 'ai' markiert.
+-- Ein Vorschlag wird höchstens einmal ausgeführt (Zeilensperre + Statusprüfung).
 -- =============================================================================
 
 create or replace function public.bigi_propose_action(
@@ -26,33 +26,33 @@ begin
     raise exception 'not_authenticated' using errcode = '42501';
   end if;
   if p_payload is null or jsonb_typeof(p_payload) <> 'object' or length(p_payload::text) > 20000 then
-    raise exception 'Payload non valido' using errcode = '22023';
+    raise exception 'Ungültige Nutzdaten' using errcode = '22023';
   end if;
   if p_summary is null or length(trim(p_summary)) = 0 or length(p_summary) > 1000 then
-    raise exception 'Riepilogo non valido' using errcode = '22023';
+    raise exception 'Ungültige Zusammenfassung' using errcode = '22023';
   end if;
 
-  -- What each role may even propose.
+  -- Was jede Rolle überhaupt vorschlagen darf.
   if not public.bigi_is_admin() then
     if p_action_type = 'stock_movement' then
       if p_location_id is null or not (public.bigi_has_permission('warehouse.load', p_location_id)
                                        or public.bigi_has_permission('warehouse.unload', p_location_id)) then
-        raise exception 'Permesso negato' using errcode = '42501';
+        raise exception 'Zugriff verweigert' using errcode = '42501';
       end if;
     elsif p_action_type in ('create_reservation', 'cancel_reservation') then
       if p_location_id is null or not public.bigi_has_permission('reservations.manage', p_location_id) then
-        raise exception 'Permesso negato' using errcode = '42501';
+        raise exception 'Zugriff verweigert' using errcode = '42501';
       end if;
     elsif p_action_type in ('upsert_customer_table_preference', 'add_customer_preference') then
       if not public.bigi_has_permission('customers.preferences.write') then
-        raise exception 'Permesso negato' using errcode = '42501';
+        raise exception 'Zugriff verweigert' using errcode = '42501';
       end if;
     elsif p_action_type = 'floor_plan_update' then
       if p_location_id is null or not public.bigi_has_permission('floor_plan.edit', p_location_id) then
-        raise exception 'Permesso negato' using errcode = '42501';
+        raise exception 'Zugriff verweigert' using errcode = '42501';
       end if;
     else
-      raise exception 'Azione riservata alla direzione' using errcode = '42501';
+      raise exception 'Aktion der Geschäftsleitung vorbehalten' using errcode = '42501';
     end if;
   end if;
 
@@ -71,8 +71,8 @@ begin
 end;
 $$;
 
--- Execution of a single proposal. Each branch calls the same guarded RPCs a
--- human would use, so permissions and constraints are identical.
+-- Ausführung eines einzelnen Vorschlags. Jeder Zweig ruft dieselben geschützten RPCs auf,
+-- die auch ein Mensch nutzen würde: Berechtigungen und Constraints sind identisch.
 create or replace function public.bigi_execute_action(p public.ai_action_proposals)
 returns jsonb
 language plpgsql security definer
@@ -110,7 +110,7 @@ begin
 
   when 'upsert_customer_table_preference' then
     if not public.bigi_has_permission('customers.preferences.write') then
-      raise exception 'Permesso negato' using errcode = '42501';
+      raise exception 'Zugriff verweigert' using errcode = '42501';
     end if;
     update public.customer_table_preferences
        set active = false
@@ -126,7 +126,7 @@ begin
 
   when 'add_customer_preference' then
     if not public.bigi_has_permission('customers.preferences.write') then
-      raise exception 'Permesso negato' using errcode = '42501';
+      raise exception 'Zugriff verweigert' using errcode = '42501';
     end if;
     insert into public.customer_preferences (customer_id, location_id, category, value, condition, source, confirmed_at, confirmed_by)
     values ((d ->> 'customer_id')::uuid, nullif(d ->> 'location_id', '')::uuid, d ->> 'category', d ->> 'value',
@@ -138,7 +138,7 @@ begin
 
   when 'staff_plan' then
     if not public.bigi_is_admin() then
-      raise exception 'Permesso negato' using errcode = '42501';
+      raise exception 'Zugriff verweigert' using errcode = '42501';
     end if;
     insert into public.weekly_staff_plans (location_id, week_start, version, status, source, notes)
     values (nullif(d ->> 'location_id', '')::uuid, (d ->> 'week_start')::date,
@@ -167,9 +167,9 @@ begin
       'validation', coalesce((select jsonb_agg(to_jsonb(v)) from public.bigi_validate_staff_plan(v_plan) v), '[]'::jsonb));
 
   else
-    -- stock_movement, floor_plan_update, supplier_order, recipe: wired after the
-    -- inventory of the existing RPCs (move_stock / apply_stock_movement signatures).
-    raise exception 'Azione % non ancora eseguibile automaticamente', p.action_type using errcode = '0A000';
+    -- stock_movement, floor_plan_update, supplier_order, recipe: werden nach der
+    -- Inventur der bestehenden RPCs angebunden (Signaturen von move_stock / apply_stock_movement).
+    raise exception 'Aktion % kann noch nicht automatisch ausgeführt werden', p.action_type using errcode = '0A000';
   end case;
 end;
 $$;
@@ -185,15 +185,15 @@ declare
   v_result jsonb;
 begin
   if p_decision not in ('approved', 'rejected') then
-    raise exception 'Decisione non valida' using errcode = '22023';
+    raise exception 'Ungültige Entscheidung' using errcode = '22023';
   end if;
 
   select * into p from public.ai_action_proposals where id = p_proposal_id for update;
   if p.id is null or (p.profile_id <> auth.uid() and not public.bigi_is_admin()) then
-    raise exception 'Proposta non trovata' using errcode = 'P0002';
+    raise exception 'Vorschlag nicht gefunden' using errcode = 'P0002';
   end if;
   if p.status <> 'pending' then
-    raise exception 'Proposta già gestita (%)', p.status using errcode = '23514';
+    raise exception 'Vorschlag bereits bearbeitet (%)', p.status using errcode = '23514';
   end if;
   if p.expires_at < now() then
     update public.ai_action_proposals set status = 'expired' where id = p.id;
@@ -216,7 +216,7 @@ begin
        set status = 'executed', executed_at = now(), result = v_result
      where id = p.id;
   exception when others then
-    -- the sub-transaction is rolled back: nothing of the action persists
+    -- die Subtransaktion wird zurückgerollt: von der Aktion bleibt nichts bestehen
     update public.ai_action_proposals set status = 'failed', error = sqlerrm where id = p.id;
     v_result := jsonb_build_object('status', 'failed', 'error', sqlerrm);
     perform set_config('bigi.origin', 'manual', true);

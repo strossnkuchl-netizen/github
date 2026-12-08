@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Concurrency check: N parallel sessions try to book the SAME table for the SAME
-# slot through bigi_create_reservation. Exactly one must succeed.
-# Requires a database prepared by: KEEP_DB=1 scripts/test-db.sh
+# Nebenläufigkeitsprüfung: N parallele Sitzungen versuchen, DENSELBEN Tisch zur SELBEN
+# Zeit über bigi_create_reservation zu buchen. Genau eine darf erfolgreich sein.
+# Benötigt eine Datenbank, vorbereitet mit: KEEP_DB=1 scripts/test-db.sh
 set -euo pipefail
 DB="${BIGI_TEST_DB:-bigi_test}"
 N="${N:-12}"
@@ -19,4 +19,4 @@ done
 wait
 OK=$(psql -X -At -d "$DB" -c "select count(*) from reservations where guest_name like 'race-%'")
 psql -X -q -d "$DB" -c "delete from reservations where guest_name like 'race-%'" >/dev/null
-if [[ "$OK" == "1" ]]; then echo "✔ concurrency: 1 of $N parallel bookings succeeded"; else echo "✘ concurrency: $OK of $N succeeded"; exit 1; fi
+if [[ "$OK" == "1" ]]; then echo "✔ Nebenläufigkeit: 1 von $N parallelen Buchungen erfolgreich"; else echo "✘ Nebenläufigkeit: $OK von $N erfolgreich"; exit 1; fi

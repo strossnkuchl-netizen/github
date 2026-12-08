@@ -1,14 +1,14 @@
 -- =============================================================================
--- BIGI — Migration 04: AI Chef (recipes, menus, allergens), batches, purchase orders
+-- BIGI — Migration 04: KI-Koch (Rezepte, Speisekarten, Allergene), Chargen, Bestellungen
 --
--- Recipes, costs, menus and purchase orders are direction-only (they expose
--- purchase prices and margins). product_batches carries no prices and is
--- visible to staff with warehouse.read on the location.
+-- Rezepte, Kosten, Speisekarten und Bestellungen sind der Geschäftsleitung
+-- vorbehalten (sie zeigen Einkaufspreise und Margen). product_batches enthält
+-- keine Preise und ist für Personal mit warehouse.read am Standort sichtbar.
 -- =============================================================================
 
 create table public.recipes (
   id                   uuid primary key default gen_random_uuid(),
-  location_id          uuid references public.locations (id) on delete set null,   -- null = both
+  location_id          uuid references public.locations (id) on delete set null,   -- null = beide
   name                 text not null check (length(trim(name)) between 1 and 120),
   kind                 text not null check (kind in ('dish', 'special', 'cocktail', 'dessert', 'preparation', 'drink')),
   portions             numeric(8,2) not null default 1 check (portions > 0),
@@ -32,8 +32,8 @@ create table public.recipe_ingredients (
   id            uuid primary key default gen_random_uuid(),
   recipe_id     uuid not null references public.recipes (id) on delete cascade,
   product_id    uuid references public.products (id) on delete restrict,
-  free_text     text,                                     -- ingredient not in the catalog
-  quantity      numeric(14,4) not null check (quantity > 0),   -- in the product's unit of measure
+  free_text     text,                                     -- Zutat, die nicht im Katalog ist
+  quantity      numeric(14,4) not null check (quantity > 0),   -- in der Maßeinheit des Produkts
   unit          text not null,
   waste_pct     numeric(5,2) not null default 0 check (waste_pct between 0 and 95),
   sort_order    integer not null default 0,
@@ -50,7 +50,7 @@ create table public.recipe_images (
   recipe_id        uuid not null references public.recipes (id) on delete cascade,
   storage_path     text not null,
   is_ai_generated  boolean not null default true,
-  caption          text not null default 'Immagine illustrativa generata con AI — non è una fotografia del piatto servito',
+  caption          text not null default 'Illustrative KI-Abbildung — kein Foto des servierten Gerichts',
   created_at       timestamptz not null default now(),
   created_by       uuid default auth.uid(),
   check (not is_ai_generated or caption ilike '%illustrativ%')
@@ -89,13 +89,13 @@ create table public.menu_items (
   updated_by              uuid
 );
 
--- The 14 allergens of Reg. (UE) 1169/2011, Annex II.
+-- Die 14 Allergene der Verordnung (EU) Nr. 1169/2011, Anhang II.
 create table public.menu_item_allergens (
   id            uuid primary key default gen_random_uuid(),
   menu_item_id  uuid not null references public.menu_items (id) on delete cascade,
-  allergen      text not null check (allergen in ('glutine', 'crostacei', 'uova', 'pesce', 'arachidi', 'soia', 'latte',
-                                                  'frutta_a_guscio', 'sedano', 'senape', 'sesamo', 'solfiti',
-                                                  'lupini', 'molluschi')),
+  allergen      text not null check (allergen in ('gluten', 'krebstiere', 'eier', 'fisch', 'erdnuesse', 'soja', 'milch',
+                                                  'schalenfruechte', 'sellerie', 'senf', 'sesam', 'sulfite',
+                                                  'lupinen', 'weichtiere')),
   source        text not null default 'manual' check (source in ('manual', 'ai_suggestion')),
   trace_only    boolean not null default false,
   created_at    timestamptz not null default now(),
@@ -103,7 +103,7 @@ create table public.menu_item_allergens (
   unique (menu_item_id, allergen)
 );
 
--- Any change to the allergen list invalidates the human verification.
+-- Jede Änderung der Allergenliste macht die menschliche Prüfung ungültig.
 create or replace function public.bigi_allergens_invalidate()
 returns trigger
 language plpgsql security definer
@@ -125,7 +125,7 @@ set search_path = public, pg_temp
 as $$
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   update public.menu_items set allergens_verified_by = auth.uid(), allergens_verified_at = now()
    where id = p_menu_item_id;
@@ -141,19 +141,19 @@ declare
   v_unverified integer;
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   select count(*) into v_unverified from public.menu_items
    where menu_version_id = p_menu_version_id and active and allergens_verified_at is null;
   if v_unverified > 0 then
-    raise exception '% voci senza verifica allergeni da parte del personale competente', v_unverified using errcode = '23514';
+    raise exception '% Einträge ohne Allergenprüfung durch fachkundiges Personal', v_unverified using errcode = '23514';
   end if;
   update public.menu_versions set status = 'published', published_at = now() where id = p_menu_version_id;
 end;
 $$;
 
--- Recipe cost: reads the purchase price column configured in company_settings
--- ('products.cost_column') so it adapts to the existing products schema.
+-- Rezeptkosten: liest die in company_settings ('products.cost_column') konfigurierte
+-- Einkaufspreisspalte und passt sich so dem bestehenden products-Schema an.
 create or replace function public.bigi_recipe_cost(p_recipe_id uuid)
 returns table (recipe_id uuid, cost_total numeric, cost_per_portion numeric, price_net numeric,
                food_cost_pct numeric, missing_prices integer, missing_ingredients text[])
@@ -168,15 +168,15 @@ declare
   v_missing_names text[];
 begin
   if not public.bigi_is_admin() then
-    raise exception 'Permesso negato' using errcode = '42501';
+    raise exception 'Zugriff verweigert' using errcode = '42501';
   end if;
   if not exists (select 1 from information_schema.columns
                   where table_schema = 'public' and table_name = 'products' and column_name = v_col) then
-    raise exception 'Colonna prezzo % non presente in products: aggiornare company_settings.products.cost_column', v_col;
+    raise exception 'Preisspalte % fehlt in products: company_settings.products.cost_column anpassen', v_col;
   end if;
   select * into v_recipe from public.recipes where id = p_recipe_id;
   if v_recipe.id is null then
-    raise exception 'Ricetta non trovata' using errcode = 'P0002';
+    raise exception 'Rezept nicht gefunden' using errcode = 'P0002';
   end if;
 
   execute format($q$
@@ -192,7 +192,7 @@ begin
   recipe_id := p_recipe_id;
   cost_total := round(v_total, 4);
   cost_per_portion := round(v_total / v_recipe.portions, 4);
-  -- food cost is computed on the NET selling price (VAT excluded)
+  -- Food Cost wird auf den NETTO-Verkaufspreis (ohne MwSt.) berechnet
   price_net := case when v_recipe.selling_price_gross is null then null
                     else round(v_recipe.selling_price_gross / (1 + v_recipe.vat_rate / 100), 4) end;
   food_cost_pct := case when price_net is null or price_net = 0 then null
@@ -204,7 +204,7 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Batches and expiry (no prices)
+-- Chargen und Ablaufdaten (ohne Preise)
 -- -----------------------------------------------------------------------------
 create table public.product_batches (
   id                  uuid primary key default gen_random_uuid(),
@@ -232,7 +232,7 @@ select b.id, b.product_id, b.location_id, b.lot_code, b.expiry_date, b.quantity,
    and b.expiry_date <= (now() at time zone 'Europe/Rome')::date + 7;
 
 -- -----------------------------------------------------------------------------
--- Purchase orders
+-- Bestellungen bei Lieferanten
 -- -----------------------------------------------------------------------------
 create table public.purchase_orders (
   id             uuid primary key default gen_random_uuid(),
@@ -271,7 +271,7 @@ create table public.purchase_order_lines (
 );
 
 -- -----------------------------------------------------------------------------
--- Triggers + RLS
+-- Trigger + RLS
 -- -----------------------------------------------------------------------------
 do $$
 declare
