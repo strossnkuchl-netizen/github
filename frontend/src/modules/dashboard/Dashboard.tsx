@@ -65,7 +65,7 @@ function ExecutiveDashboard() {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <section className="card">
-          <h2 className="h2 mb-3">VIP-Gäste im Anmarsch</h2>
+          <h2 className="h2 mb-3">Erwartete VIP-Gäste</h2>
           {vip.loading ? <Spinner /> : !vip.data?.length ? <p className="text-sm text-muted">Keine VIPs in den nächsten Stunden.</p> : (
             <ul className="space-y-2 text-sm">
               {vip.data.map((v) => (

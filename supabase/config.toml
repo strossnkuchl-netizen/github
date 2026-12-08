@@ -1,4 +1,4 @@
-# Supabase CLI — configurazione minima. Collegare il progetto remoto con:
+# Supabase CLI — Minimalkonfiguration. Entferntes Projekt verknüpfen mit:
 #   supabase link --project-ref <project-ref>
 project_id = "bistro-business-control-ai"
 

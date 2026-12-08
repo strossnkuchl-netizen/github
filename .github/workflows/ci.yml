@@ -22,9 +22,9 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-      - name: Migrations + SQL tests
+      - name: Migrationen + SQL-Tests
         run: KEEP_DB=1 scripts/test-db.sh
-      - name: Concurrency test
+      - name: Nebenläufigkeitstest
         run: scripts/test-db-concurrency.sh
 
   edge-functions:

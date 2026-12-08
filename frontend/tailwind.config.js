@@ -1,4 +1,4 @@
-/** BIGI Luxury Business palette — colours come from CSS variables (light/dark). */
+/** BIGI-Luxury-Business-Palette — Farben kommen aus CSS-Variablen (hell/dunkel). */
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */

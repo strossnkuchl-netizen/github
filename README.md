@@ -1,53 +1,54 @@
 # BIGI — Business Intelligence
 
-ERP intelligente proprietario di **BIGI SRL** per *Bistro by Backificio* e *Gigis*.
-Supabase/PostgreSQL come backend, PWA React per iPhone/iPad/Mac/Windows/Android, OpenAI tramite Edge Functions.
+Eigenes intelligentes ERP der **BIGI SRL** für *Bistro by Backificio* und *Gigis*.
+Supabase/PostgreSQL als Backend, React-PWA für iPhone/iPad/Mac/Windows/Android, OpenAI über Edge Functions.
 
-> Questo repository è **additivo** rispetto al progetto Supabase esistente `bistro-business-control-ai`:
-> non ricrea tabelle, funzioni o viste già in produzione (profiles, locations, products, suppliers,
-> inventory, stock_movements, daily_sales, expenses, ai_documents, …). Prima di applicare le migrazioni
-> seguire **[docs/INVENTARIO.md](docs/INVENTARIO.md)**.
+> Dieses Repository ist **additiv** gegenüber dem bestehenden Supabase-Projekt `bistro-business-control-ai`:
+> Es legt keine Tabellen, Funktionen oder Views neu an, die bereits produktiv sind (profiles, locations, products, suppliers,
+> inventory, stock_movements, daily_sales, expenses, ai_documents, …). Vor dem Einspielen der Migrationen
+> **[docs/INVENTUR.md](docs/INVENTUR.md)** befolgen.
 
-## Contenuto
+## Inhalt
 
-| Percorso | Cosa contiene |
+| Pfad | Inhalt |
 |---|---|
-| `supabase/migrations/` | 6 migrazioni SQL versionate: sicurezza e permessi, audit, AI, CRM clienti, planimetrie, prenotazioni, staff planner, AI Chef, lotti, ordini, motore azioni AI, seed dei 47 tavoli |
-| `supabase/functions/bigi-ai-engine-v2/` | V2 del motore vocale (contratto del Comando Rapido iPhone invariato) |
-| `supabase/functions/bigi-executive-ai/` | AI direzionale collegata ai dati tramite strumenti autorizzati |
-| `supabase/functions/_shared/` | autenticazione, CORS, client OpenAI, validazione |
-| `supabase/inventory/schema_inventory.sql` | inventario in sola lettura dello schema esistente |
-| `supabase/tests/` | stub dell'ambiente Supabase + test SQL (sicurezza, prenotazioni, turni, azioni AI, food cost) |
-| `frontend/` | PWA: dashboard, BIGI AI vocale, prenotazioni, editor planimetrie, staff planner, magazzino, impostazioni, audit |
-| `scripts/` | runner dei test database e test di concorrenza |
-| `docs/` | architettura, sicurezza, API, distribuzione/backup, stato del progetto |
+| `supabase/migrations/` | 6 versionierte SQL-Migrationen: Sicherheit und Berechtigungen, Audit, KI, Gäste-CRM, Tischpläne, Reservierungen, Schichtplaner, KI-Koch, Chargen, Bestellungen, KI-Aktionsmodul, Seed der 47 Tische |
+| `supabase/functions/bigi-ai-engine-v2/` | V2 der Sprach-Engine (Vertrag des iPhone-Kurzbefehls unverändert) |
+| `supabase/functions/bigi-executive-ai/` | KI der Geschäftsleitung, über autorisierte Tools mit den Daten verbunden |
+| `supabase/functions/_shared/` | Authentifizierung, CORS, OpenAI-Client, Validierung |
+| `supabase/inventory/schema_inventory.sql` | rein lesende Inventur des bestehenden Schemas |
+| `supabase/tests/` | Stub der Supabase-Umgebung + SQL-Tests (Sicherheit, Reservierungen, Schichten, KI-Aktionen, Food Cost) |
+| `frontend/` | PWA: Dashboard, BIGI AI mit Sprache, Reservierungen, Tischplan-Editor, Schichtplaner, Lager, Einstellungen, Audit |
+| `scripts/` | Testlauf für die Datenbank und Nebenläufigkeitstest |
+| `docs/` | Architektur, Sicherheit, API, Bereitstellung/Backup, Projektstatus |
 
-## Avvio rapido
+## Schnellstart
 
 ```bash
-# 1. Database (su un PostgreSQL 15+ locale, senza Supabase)
-scripts/test-db.sh                      # applica migrazioni su uno stub e lancia i test
+# 1. Datenbank (auf einem lokalen PostgreSQL 15+, ohne Supabase)
+scripts/test-db.sh                      # spielt die Migrationen in einen Stub ein und startet die Tests
 KEEP_DB=1 scripts/test-db.sh && scripts/test-db-concurrency.sh
 
 # 2. Edge Functions
 cd supabase/functions && deno task check && deno task test
 
 # 3. Frontend
-cd frontend && cp .env.example .env.local   # inserire URL e publishable key
+cd frontend && cp .env.example .env.local   # URL und Publishable Key eintragen
 npm install && npm run dev                  # http://localhost:5173
 npm test && npm run build
 ```
 
-Distribuzione su Supabase e installazione su iPhone: **[docs/DISTRIBUZIONE.md](docs/DISTRIBUZIONE.md)**.
+Bereitstellung auf Supabase und Installation auf dem iPhone: **[docs/BEREITSTELLUNG.md](docs/BEREITSTELLUNG.md)**.
 
-## Principi (blueprint §31)
+## Grundsätze (Blueprint §31)
 
-- La direzione mantiene il controllo completo; i dipendenti **non** vedono dati finanziari.
-- Autorizzazioni verificate **lato server** (RLS + RPC `SECURITY DEFINER` con controlli espliciti), mai solo nell'interfaccia.
-- L'AI usa il JWT dell'utente: **ha gli stessi permessi di chi la usa**, non esegue SQL arbitrario,
-  e per modificare dati può solo creare **proposte** che l'utente conferma.
-- Ogni modifica significativa finisce in `audit_logs` (append-only), con origine `manual` o `ai`.
-- Nessuna giacenza negativa, nessun doppio carico, nessuna prenotazione sovrapposta (vincolo `EXCLUDE`).
-- Date e orari operativi in `Europe/Rome`; importi in `NUMERIC`.
+- Die Geschäftsleitung behält die volle Kontrolle; Mitarbeitende sehen **keine** Finanzdaten.
+- Berechtigungen werden **serverseitig** geprüft (RLS + RPCs mit `SECURITY DEFINER` und expliziten Prüfungen), nie nur in der Oberfläche.
+- Die KI nutzt das JWT des Benutzers: **Sie hat dieselben Rechte wie die Person, die sie verwendet**, führt kein beliebiges SQL aus
+  und kann Daten nur über **Vorschläge** ändern, die der Benutzer bestätigt.
+- Jede wesentliche Änderung landet in `audit_logs` (nur anhängend), mit Herkunft `manual` oder `ai`.
+- Keine negativen Bestände, keine doppelten Wareneingänge, keine überlappenden Reservierungen (Constraint `EXCLUDE`).
+- Betriebliche Datums- und Zeitangaben in `Europe/Rome`; Beträge als `NUMERIC`.
+- Oberfläche, Meldungen und KI-Antworten sind auf Deutsch; technische Bezeichner (Tabellen, Funktionen, Statuscodes) bleiben Englisch.
 
-Documentazione: [Architettura](docs/ARCHITETTURA.md) · [Sicurezza](docs/SICUREZZA.md) · [API](docs/API.md) · [Stato e roadmap](docs/STATO.md)
+Dokumentation: [Architektur](docs/ARCHITEKTUR.md) · [Sicherheit](docs/SICHERHEIT.md) · [API](docs/API.md) · [Status und Fahrplan](docs/STATUS.md)

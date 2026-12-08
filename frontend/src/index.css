@@ -2,31 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-/* BIGI — Luxury Business. Light = ivory; dark = warm black. */
+/* BIGI — Luxury Business. Hell = Elfenbein; dunkel = warmes Schwarz. */
 :root {
-  --bg: 250 246 238;        /* ivory */
+  --bg: 250 246 238;        /* Elfenbein */
   --surface: 255 252 246;
   --raised: 243 236 224;
   --line: 222 210 190;
   --ink: 28 24 21;
   --muted: 112 101 90;
-  --gold: 168 134 72;       /* champagne gold, darker for contrast on ivory */
+  --gold: 168 134 72;       /* Champagnergold, dunkler für Kontrast auf Elfenbein */
   --copper: 166 98 45;
   --ivory: 250 246 238;
-  --gigis: 30 77 58;        /* dark green — Gigis */
+  --gigis: 30 77 58;        /* Dunkelgrün — Gigis */
   --ok: 46 125 80;
   --danger: 178 52 44;
   --info: 46 92 158;
   color-scheme: light;
 }
 .dark {
-  --bg: 20 17 15;           /* warm black */
+  --bg: 20 17 15;           /* warmes Schwarz */
   --surface: 29 25 22;
   --raised: 39 34 30;
   --line: 62 54 47;
   --ink: 244 238 226;
   --muted: 168 156 140;
-  --gold: 214 186 128;      /* champagne */
+  --gold: 214 186 128;      /* Champagner */
   --copper: 196 128 72;
   --ivory: 244 238 226;
   --gigis: 76 140 110;
