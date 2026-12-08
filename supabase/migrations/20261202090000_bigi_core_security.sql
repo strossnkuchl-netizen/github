@@ -1,18 +1,19 @@
 -- =============================================================================
 -- BIGI — Business Intelligence
--- Migration 01: preflight, core security, permissions, audit, AI infrastructure
+-- Migration 01: Vorabprüfung, Kernsicherheit, Berechtigungen, Audit, KI-Infrastruktur
 --
--- This migration is ADDITIVE. It never drops or recreates existing objects
--- (profiles, locations, products, suppliers, inventory, ... stay untouched).
--- A preflight block aborts the whole migration if the live schema does not
--- match the assumptions below, so nothing is half-applied.
+-- Diese Migration ist ADDITIV. Sie löscht oder erzeugt keine bestehenden
+-- Objekte neu (profiles, locations, products, suppliers, inventory, ... bleiben
+-- unberührt). Ein Vorabprüfungs-Block bricht die gesamte Migration ab, wenn das
+-- Live-Schema nicht den untenstehenden Annahmen entspricht – so wird nichts
+-- nur halb angewendet.
 -- =============================================================================
 
 create extension if not exists pgcrypto;
 create extension if not exists btree_gist;
 
 -- -----------------------------------------------------------------------------
--- Preflight
+-- Vorabprüfung
 -- -----------------------------------------------------------------------------
 do $$
 declare
@@ -22,7 +23,7 @@ declare
   v_table    text;
   v_type     text;
 begin
-  -- Existing tables this module builds on: id must be uuid.
+  -- Bestehende Tabellen, auf denen dieses Modul aufbaut: id muss uuid sein.
   foreach v_table in array array['profiles', 'locations', 'products', 'suppliers'] loop
     select c.data_type into v_type
       from information_schema.columns c
@@ -30,7 +31,7 @@ begin
     if v_type is null then
       v_missing := v_missing || v_table;
     elsif v_type <> 'uuid' then
-      v_wrong := v_wrong || (v_table || '.id is ' || v_type);
+      v_wrong := v_wrong || (v_table || '.id ist ' || v_type);
     end if;
   end loop;
 
@@ -40,42 +41,42 @@ begin
   end if;
 
   if cardinality(v_missing) > 0 or cardinality(v_wrong) > 0 then
-    raise exception 'BIGI preflight failed. Missing: %. Wrong type: %. Run supabase/inventory/schema_inventory.sql and reconcile.',
+    raise exception 'BIGI-Vorabprüfung fehlgeschlagen. Fehlend: %. Falscher Typ: %. supabase/inventory/schema_inventory.sql ausführen und abgleichen.',
       v_missing, v_wrong;
   end if;
 
-  -- None of the tables introduced by the BIGI migrations may already exist.
+  -- Keine der durch die BIGI-Migrationen eingeführten Tabellen darf bereits existieren.
   select array_agg(t.table_name::text order by t.table_name) into v_existing
     from information_schema.tables t
    where t.table_schema = 'public'
      and t.table_name = any (array[
-       -- 01 core
+       -- 01 Kern
        'permission_catalog', 'user_permissions', 'employee_profiles', 'employee_locations',
        'company_settings', 'audit_logs', 'ai_conversations', 'ai_messages',
        'ai_action_proposals', 'ai_action_approvals', 'ai_usage_logs',
-       -- 02 guest / floor plan / reservations
+       -- 02 Gäste / Tischplan / Reservierungen
        'restaurant_areas', 'restaurant_tables', 'floor_plan_versions', 'floor_plan_elements',
        'customers', 'customer_preferences', 'customer_table_preferences', 'customer_vip_status',
        'customer_visits', 'reservations', 'reservation_tables', 'reservation_events',
-       -- 03 staff
+       -- 03 Personal
        'employee_contracts', 'employee_availability', 'employee_absences', 'weekly_staff_plans',
        'weekly_staff_plan_targets', 'employee_shifts', 'employee_shift_breaks',
-       -- 04 kitchen / purchasing
+       -- 04 Küche / Einkauf
        'recipes', 'recipe_ingredients', 'recipe_images', 'menu_versions', 'menu_items',
        'menu_item_allergens', 'product_batches', 'purchase_orders', 'purchase_order_lines'
      ]);
 
   if v_existing is not null then
-    raise exception 'BIGI preflight failed: these tables already exist and must be reconciled first: %', v_existing;
+    raise exception 'BIGI-Vorabprüfung fehlgeschlagen: Diese Tabellen existieren bereits und müssen zuerst abgeglichen werden: %', v_existing;
   end if;
 end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Generic helpers
+-- Allgemeine Hilfsfunktionen
 -- -----------------------------------------------------------------------------
 
--- Sets updated_at / updated_by on every update and created_by on insert.
+-- Setzt updated_at / updated_by bei jeder Änderung und created_by beim Einfügen.
 create or replace function public.bigi_touch()
 returns trigger
 language plpgsql
@@ -93,7 +94,7 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Employees and location assignment (needed by the access helpers)
+-- Mitarbeitende und Standortzuordnung (benötigt von den Zugriffs-Hilfsfunktionen)
 -- -----------------------------------------------------------------------------
 create table public.employee_profiles (
   id              uuid primary key default gen_random_uuid(),
@@ -112,7 +113,7 @@ create table public.employee_profiles (
   updated_by      uuid
 );
 comment on table public.employee_profiles is
-  'Staff register. profile_id links to an app login (optional: not every employee uses the app).';
+  'Personalstamm. profile_id verknüpft mit einem App-Login (optional: nicht alle Mitarbeitenden nutzen die App).';
 
 create table public.employee_locations (
   id           uuid primary key default gen_random_uuid(),
@@ -131,8 +132,8 @@ create unique index employee_locations_one_primary
 create index employee_locations_location_idx on public.employee_locations (location_id);
 
 -- -----------------------------------------------------------------------------
--- Permissions: catalog of NON-financial capabilities that ADMIN can grant.
--- Financial data is never grantable: it is reserved to role = 'admin'.
+-- Berechtigungen: Katalog NICHT-finanzieller Fähigkeiten, die ADMIN vergeben kann.
+-- Finanzdaten sind nie vergebbar: Sie sind der Rolle 'admin' vorbehalten.
 -- -----------------------------------------------------------------------------
 create table public.permission_catalog (
   code         text primary key check (code ~ '^[a-z_]+(\.[a-z_]+)+$'),
@@ -142,23 +143,23 @@ create table public.permission_catalog (
 );
 
 insert into public.permission_catalog (code, label, description, default_for_employees) values
-  ('warehouse.read',              'Consultazione giacenze',     'Giacenze dei locali assegnati, senza prezzi', true),
-  ('warehouse.load',              'Carico magazzino',           'Registrazione carichi', true),
-  ('warehouse.unload',            'Scarico magazzino',          'Registrazione scarichi', true),
-  ('warehouse.transfer',          'Trasferimenti',              'Trasferimenti tra locali autorizzati', false),
-  ('vision.use',                  'Riconoscimento fotografico', 'Fotocamera per prodotti', true),
-  ('staff_ai.use',                'Staff AI magazzino',         'Assistente AI dedicato al magazzino', true),
-  ('shifts.view_own',             'Visualizza propri turni',    'Solo turni pubblicati del dipendente', false),
-  ('reservations.manage',         'Gestione prenotazioni',      'Creazione, modifica e cancellazione', false),
-  ('floor_plan.edit',             'Modifica planimetrie',       'Editor planimetria dei locali assegnati', false),
-  ('customers.read',              'Consultazione clienti',      'Schede clienti senza dati di spesa', false),
-  ('customers.preferences.write', 'Preferenze clienti',         'Inserimento preferenze esplicite', false);
+  ('warehouse.read',              'Bestände einsehen',          'Bestände der zugewiesenen Standorte, ohne Preise', true),
+  ('warehouse.load',              'Wareneingang',               'Wareneingänge erfassen', true),
+  ('warehouse.unload',            'Warenausgang',               'Warenausgänge erfassen', true),
+  ('warehouse.transfer',          'Umbuchungen',                'Umbuchungen zwischen berechtigten Standorten', false),
+  ('vision.use',                  'Fotoerkennung',              'Kamera für Produkte', true),
+  ('staff_ai.use',                'Lager-KI',                   'KI-Assistent für das Lager', true),
+  ('shifts.view_own',             'Eigene Schichten ansehen',   'Nur veröffentlichte Schichten der Person', false),
+  ('reservations.manage',         'Reservierungen verwalten',   'Anlegen, Ändern und Stornieren', false),
+  ('floor_plan.edit',             'Tischpläne bearbeiten',      'Tischplan-Editor der zugewiesenen Standorte', false),
+  ('customers.read',              'Gäste einsehen',             'Gästekarten ohne Umsatzdaten', false),
+  ('customers.preferences.write', 'Gästevorlieben',             'Ausdrückliche Vorlieben erfassen', false);
 
 create table public.user_permissions (
   id           uuid primary key default gen_random_uuid(),
   profile_id   uuid not null references public.profiles (id) on delete cascade,
   permission   text not null references public.permission_catalog (code) on delete restrict,
-  location_id  uuid references public.locations (id) on delete cascade,  -- null = all assigned locations
+  location_id  uuid references public.locations (id) on delete cascade,  -- null = alle zugewiesenen Standorte
   granted_by   uuid,
   granted_at   timestamptz not null default now(),
   expires_at   timestamptz,
@@ -175,7 +176,7 @@ create unique index user_permissions_active_uq
   where revoked_at is null;
 
 -- -----------------------------------------------------------------------------
--- Access helpers (SECURITY DEFINER, fixed search_path, read-only)
+-- Zugriffs-Hilfsfunktionen (SECURITY DEFINER, fester search_path, nur lesend)
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_is_admin()
 returns boolean
@@ -212,7 +213,7 @@ as $$
   );
 $$;
 
--- p_location null = "in at least one of my locations" (used for company-wide objects).
+-- p_location null = „an mindestens einem meiner Standorte“ (für standortübergreifende Objekte).
 create or replace function public.bigi_has_permission(p_permission text, p_location uuid default null)
 returns boolean
 language sql stable security definer
@@ -254,9 +255,9 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- Role self-escalation guard on the EXISTING profiles table (additive trigger).
--- Only an admin, or a backend context without a user JWT (service role,
--- SQL editor, migrations), may change profiles.role.
+-- Schutz gegen Selbst-Hochstufung auf der BESTEHENDEN Tabelle profiles
+-- (additiver Trigger). Nur ein Admin oder ein Backend-Kontext ohne Benutzer-JWT
+-- (Service-Rolle, SQL-Editor, Migrationen) darf profiles.role ändern.
 -- -----------------------------------------------------------------------------
 create or replace function public.bigi_guard_profile_role()
 returns trigger
@@ -267,7 +268,7 @@ begin
   if new.role is distinct from old.role
      and auth.uid() is not null
      and not public.bigi_is_admin() then
-    raise exception 'Solo la direzione può modificare i ruoli' using errcode = '42501';
+    raise exception 'Nur die Geschäftsleitung darf Rollen ändern' using errcode = '42501';
   end if;
   return new;
 end;
@@ -279,7 +280,7 @@ create trigger bigi_guard_profile_role
   for each row execute function public.bigi_guard_profile_role();
 
 -- -----------------------------------------------------------------------------
--- Company settings (key/value, admin only)
+-- Unternehmenseinstellungen (Schlüssel/Wert, nur Admin)
 -- -----------------------------------------------------------------------------
 create table public.company_settings (
   key          text primary key check (key ~ '^[a-z_]+(\.[a-z_]+)*$'),
@@ -292,19 +293,19 @@ create table public.company_settings (
 );
 
 insert into public.company_settings (key, value, description) values
-  ('company.name',                 '"BIGI SRL"',        'Ragione sociale'),
-  ('company.timezone',             '"Europe/Rome"',     'Fuso orario operativo'),
-  ('ai.max_requests_per_minute',   '20',                'Rate limit AI per utente'),
-  ('ai.max_requests_per_day',      '500',               'Limite giornaliero AI per utente'),
-  ('reservations.default_minutes', '120',               'Durata predefinita prenotazione'),
-  ('staff.min_rest_hours',         '11',                'Riposo minimo tra due turni (ore)'),
-  ('staff.max_daily_hours',        '10',                'Ore massime giornaliere (verificare CCNL)'),
-  ('staff.break_after_hours',      '6',                 'Pausa obbligatoria oltre queste ore'),
-  ('staff.min_rest_days_per_week', '1',                 'Giorni di riposo minimi a settimana'),
-  ('products.cost_column',         '"purchase_price"',  'Colonna di products con il prezzo di acquisto');
+  ('company.name',                 '"BIGI SRL"',        'Firmenname'),
+  ('company.timezone',             '"Europe/Rome"',     'Betriebliche Zeitzone'),
+  ('ai.max_requests_per_minute',   '20',                'KI-Anfragelimit pro Person und Minute'),
+  ('ai.max_requests_per_day',      '500',               'KI-Tageslimit pro Person'),
+  ('reservations.default_minutes', '120',               'Standarddauer einer Reservierung (Minuten)'),
+  ('staff.min_rest_hours',         '11',                'Mindestruhezeit zwischen zwei Schichten (Stunden)'),
+  ('staff.max_daily_hours',        '10',                'Maximale Tagesarbeitszeit (Tarifvertrag prüfen)'),
+  ('staff.break_after_hours',      '6',                 'Pause verpflichtend ab dieser Stundenzahl'),
+  ('staff.min_rest_days_per_week', '1',                 'Mindestanzahl Ruhetage pro Woche'),
+  ('products.cost_column',         '"purchase_price"',  'Spalte in products mit dem Einkaufspreis');
 
 -- -----------------------------------------------------------------------------
--- Audit log (append-only)
+-- Audit-Protokoll (nur anhängen)
 -- -----------------------------------------------------------------------------
 create table public.audit_logs (
   id              uuid primary key default gen_random_uuid(),
@@ -331,15 +332,15 @@ returns trigger
 language plpgsql
 as $$
 begin
-  raise exception 'audit_logs è append-only' using errcode = '42501';
+  raise exception 'audit_logs ist unveränderlich (nur anhängen)' using errcode = '42501';
 end;
 $$;
 
 create trigger audit_logs_no_update before update or delete on public.audit_logs
   for each statement execute function public.bigi_audit_immutable();
 
--- Origin of the current transaction: set by RPCs that execute AI proposals
--- with: perform set_config('bigi.origin', 'ai', true);
+-- Herkunft der aktuellen Transaktion: wird von RPCs gesetzt, die KI-Vorschläge
+-- ausführen, mit: perform set_config('bigi.origin', 'ai', true);
 create or replace function public.bigi_current_origin()
 returns text
 language sql stable
@@ -368,7 +369,7 @@ end;
 $$;
 revoke all on function public.bigi_write_audit(text, text, text, uuid, jsonb, jsonb, text, jsonb) from public, anon, authenticated;
 
--- Generic row-level audit trigger.
+-- Allgemeiner Audit-Trigger auf Zeilenebene.
 create or replace function public.bigi_audit_trigger()
 returns trigger
 language plpgsql security definer
@@ -390,7 +391,7 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- AI infrastructure
+-- KI-Infrastruktur
 -- -----------------------------------------------------------------------------
 create table public.ai_conversations (
   id          uuid primary key default gen_random_uuid(),
@@ -468,7 +469,7 @@ create table public.ai_usage_logs (
 );
 create index ai_usage_logs_rate_idx on public.ai_usage_logs (profile_id, created_at desc);
 
--- Rate limit + usage tracking, called by Edge Functions with the USER's JWT.
+-- Anfragelimit + Nutzungserfassung; von Edge Functions mit dem JWT der PERSON aufgerufen.
 create or replace function public.bigi_ai_begin_request(p_function text)
 returns uuid
 language plpgsql security definer
@@ -487,7 +488,7 @@ begin
     raise exception 'invalid_function' using errcode = '22023';
   end if;
 
-  -- Serialize concurrent requests of the same user.
+  -- Gleichzeitige Anfragen derselben Person serialisieren.
   perform pg_advisory_xact_lock(hashtextextended('bigi_ai:' || v_uid::text, 0));
 
   if (select count(*) from public.ai_usage_logs
@@ -528,7 +529,7 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Triggers
+-- Trigger
 -- -----------------------------------------------------------------------------
 create trigger employee_profiles_touch  before insert or update on public.employee_profiles  for each row execute function public.bigi_touch();
 create trigger employee_locations_touch before insert or update on public.employee_locations for each row execute function public.bigi_touch();
@@ -543,7 +544,7 @@ create trigger user_permissions_audit   after insert or update or delete on publ
 create trigger company_settings_audit   after insert or update or delete on public.company_settings   for each row execute function public.bigi_audit_trigger();
 create trigger ai_action_proposals_audit after insert or update on public.ai_action_proposals for each row execute function public.bigi_audit_trigger();
 
--- Grant-time metadata for permissions.
+-- Metadaten bei Vergabe und Entzug von Berechtigungen.
 create or replace function public.bigi_user_permissions_defaults()
 returns trigger
 language plpgsql
@@ -577,7 +578,7 @@ alter table public.ai_action_proposals  enable row level security;
 alter table public.ai_action_approvals  enable row level security;
 alter table public.ai_usage_logs        enable row level security;
 
--- Admin: full control (audit_logs: read only).
+-- Admin: volle Kontrolle (audit_logs: nur lesen).
 create policy employee_profiles_admin  on public.employee_profiles  for all to authenticated using (public.bigi_is_admin()) with check (public.bigi_is_admin());
 create policy employee_locations_admin on public.employee_locations for all to authenticated using (public.bigi_is_admin()) with check (public.bigi_is_admin());
 create policy user_permissions_admin   on public.user_permissions   for all to authenticated using (public.bigi_is_admin()) with check (public.bigi_is_admin());
@@ -586,25 +587,25 @@ create policy audit_logs_admin_read    on public.audit_logs         for select t
 create policy ai_usage_admin_read      on public.ai_usage_logs      for select to authenticated using (public.bigi_is_admin());
 create policy ai_approvals_admin_read  on public.ai_action_approvals for select to authenticated using (public.bigi_is_admin());
 
--- Everyone: own employee card, own assignments, own permissions, the catalog.
+-- Alle: eigene Mitarbeiterkarte, eigene Zuordnungen, eigene Berechtigungen, der Katalog.
 create policy employee_profiles_self  on public.employee_profiles  for select to authenticated using (profile_id = auth.uid());
 create policy employee_locations_self on public.employee_locations for select to authenticated
   using (employee_id = public.bigi_current_employee_id());
 create policy user_permissions_self   on public.user_permissions   for select to authenticated using (profile_id = auth.uid());
 create policy permission_catalog_read on public.permission_catalog for select to authenticated using (true);
 
--- AI conversations: each user sees only their own.
+-- KI-Gespräche: Jede Person sieht nur die eigenen.
 create policy ai_conversations_own on public.ai_conversations for all to authenticated
   using (profile_id = auth.uid()) with check (profile_id = auth.uid());
 create policy ai_messages_own on public.ai_messages for all to authenticated
   using (exists (select 1 from public.ai_conversations c where c.id = conversation_id and c.profile_id = auth.uid()))
   with check (exists (select 1 from public.ai_conversations c where c.id = conversation_id and c.profile_id = auth.uid()));
 
--- Proposals: readable by owner and admin; written only through RPCs.
+-- Vorschläge: lesbar für Eigentümer und Admin; geschrieben nur über RPCs.
 create policy ai_action_proposals_read on public.ai_action_proposals for select to authenticated
   using (profile_id = auth.uid() or public.bigi_is_admin());
 
--- No anonymous access to anything introduced here.
+-- Kein anonymer Zugriff auf irgendetwas, das hier eingeführt wird.
 revoke all on public.employee_profiles, public.employee_locations, public.permission_catalog,
               public.user_permissions, public.company_settings, public.audit_logs,
               public.ai_conversations, public.ai_messages, public.ai_action_proposals,

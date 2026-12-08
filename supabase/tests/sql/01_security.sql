@@ -22,7 +22,7 @@ select tests.eq(public.bigi_has_permission('reservations.manage', '10000000-0000
 select tests.eq(public.bigi_has_permission('floor_plan.edit', '10000000-0000-0000-0000-000000000002'), false, 'no implicit permissions');
 
 -- cannot self-promote
-select tests.throws($$update public.profiles set role = 'admin' where id = auth.uid()$$, 'direzione');
+select tests.throws($$update public.profiles set role = 'admin' where id = auth.uid()$$, 'Geschäftsleitung');
 -- cannot grant himself permissions (RLS: no insert policy → violation)
 select tests.throws($$insert into public.user_permissions (profile_id, permission) values (auth.uid(), 'floor_plan.edit')$$);
 -- direction-only data is invisible
@@ -55,8 +55,8 @@ select tests.ok(exists (select 1 from public.audit_logs where entity = 'restaura
 
 -- Audit log is append-only even for the owner
 reset role;
-select tests.throws($$delete from public.audit_logs$$, 'append-only');
-select tests.throws($$update public.audit_logs set action = 'x'$$, 'append-only');
+select tests.throws($$delete from public.audit_logs$$, 'unveränderlich');
+select tests.throws($$update public.audit_logs set action = 'x'$$, 'unveränderlich');
 
 -- Anonymous
 set local role anon;
