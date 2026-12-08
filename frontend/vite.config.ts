@@ -13,8 +13,8 @@ export default defineConfig({
       manifest: {
         name: "BIGI — Business Intelligence",
         short_name: "BIGI",
-        description: "ERP intelligente privato di BIGI SRL",
-        lang: "it",
+        description: "Privates intelligentes ERP der BIGI SRL",
+        lang: "de",
         start_url: "/",
         display: "standalone",
         orientation: "any",
@@ -26,7 +26,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell only. Business data and API calls are never cached on the device.
+        // Nur die App-Hülle. Geschäftsdaten und API-Aufrufe werden nie auf dem Gerät zwischengespeichert.
         navigateFallback: "/index.html",
         runtimeCaching: [],
       },

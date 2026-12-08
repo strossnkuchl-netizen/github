@@ -9,7 +9,7 @@ import { addDays, formatDay, romeDate, romeTime, romeToIso } from "@/utils/time"
 interface FreeTable { table_id: string; code: string; area_name: string; area_kind: string; seats: number }
 
 const STATUS: Record<string, string> = {
-  requested: "Richiesta", confirmed: "Confermata", seated: "Al tavolo", completed: "Conclusa", cancelled: "Cancellata", no_show: "No show",
+  requested: "Angefragt", confirmed: "Bestätigt", seated: "Am Tisch", completed: "Abgeschlossen", cancelled: "Storniert", no_show: "Nicht erschienen",
 };
 
 export function Reservations() {
@@ -41,11 +41,11 @@ export function Reservations() {
 
   return (
     <>
-      <PageHeader title="Prenotazioni" subtitle={`${active.length} prenotazioni · ${covers} coperti · ${formatDay(date, { dateStyle: "full" })}`}
+      <PageHeader title="Reservierungen" subtitle={`${active.length} Reservierungen · ${covers} Gedecke · ${formatDay(date, { dateStyle: "full" })}`}
         actions={<>
           {locations && <LocationSelect locations={locations} value={location} onChange={setLocation} />}
-          <input type="date" className="input w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
-          <button className="btn-primary" onClick={() => setCreating(true)}>Nuova</button>
+          <input type="date" className="input w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" />
+          <button className="btn-primary" onClick={() => setCreating(true)}>Neu</button>
         </>} />
 
       {creating && location && (
@@ -53,10 +53,10 @@ export function Reservations() {
       )}
 
       <section className="card">
-        {list.loading ? <Spinner /> : list.error ? <Notice>{list.error}</Notice> : !list.data?.length ? <Empty>Nessuna prenotazione per questa data.</Empty> : (
+        {list.loading ? <Spinner /> : list.error ? <Notice>{list.error}</Notice> : !list.data?.length ? <Empty>Keine Reservierungen für dieses Datum.</Empty> : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Ora</th><th>Ospite</th><th>Pax</th><th>Tavoli</th><th>Stato</th><th>Note</th><th /></tr></thead>
+              <thead><tr><th>Uhrzeit</th><th>Gast</th><th>Pers.</th><th>Tische</th><th>Status</th><th>Notizen</th><th /></tr></thead>
               <tbody>
                 {list.data.map((r) => (
                   <tr key={r.id} className={r.status === "cancelled" ? "opacity-50" : ""}>
@@ -67,9 +67,9 @@ export function Reservations() {
                     <td>{STATUS[r.status] ?? r.status}</td>
                     <td className="max-w-[16rem] text-muted">{[r.special_requests, r.notes].filter(Boolean).join(" · ")}</td>
                     <td className="whitespace-nowrap text-right">
-                      {r.status === "confirmed" && <button className="btn-ghost px-2 py-1" onClick={() => void setStatus(r, "seated")}>Al tavolo</button>}
-                      {r.status === "seated" && <button className="btn-ghost px-2 py-1" onClick={() => void setStatus(r, "completed")}>Conclusa</button>}
-                      {["requested", "confirmed"].includes(r.status) && <button className="btn-danger ml-1 px-2 py-1" onClick={() => confirm("Cancellare la prenotazione?") && void setStatus(r, "cancelled")}>Cancella</button>}
+                      {r.status === "confirmed" && <button className="btn-ghost px-2 py-1" onClick={() => void setStatus(r, "seated")}>Am Tisch</button>}
+                      {r.status === "seated" && <button className="btn-ghost px-2 py-1" onClick={() => void setStatus(r, "completed")}>Abgeschlossen</button>}
+                      {["requested", "confirmed"].includes(r.status) && <button className="btn-danger ml-1 px-2 py-1" onClick={() => confirm("Reservierung stornieren?") && void setStatus(r, "cancelled")}>Stornieren</button>}
                     </td>
                   </tr>
                 ))}
@@ -118,20 +118,20 @@ function NewReservation({ location, date, onDone, onCancel }: { location: string
 
   return (
     <form onSubmit={submit} className="card mb-6 space-y-4">
-      <h2 className="h2">Nuova prenotazione</h2>
+      <h2 className="h2">Neue Reservierung</h2>
       <div className="grid gap-3 sm:grid-cols-3">
-        <div><label className="label">Ospite</label><input className="input" required maxLength={120} value={form.guest_name} onChange={(e) => set("guest_name", e.target.value)} /></div>
-        <div><label className="label">Telefono</label><input className="input" type="tel" value={form.guest_phone} onChange={(e) => set("guest_phone", e.target.value)} /></div>
-        <div><label className="label">Persone</label><input className="input" type="number" min={1} max={200} required value={form.party_size} onChange={(e) => set("party_size", Number(e.target.value))} /></div>
-        <div><label className="label">Data</label><input className="input" type="date" required value={form.date} onChange={(e) => set("date", e.target.value)} /></div>
-        <div><label className="label">Ora</label><input className="input" type="time" required step={900} value={form.time} onChange={(e) => set("time", e.target.value)} /></div>
-        <div><label className="label">Durata (min)</label><input className="input" type="number" min={15} max={720} step={15} value={form.duration} onChange={(e) => set("duration", Number(e.target.value))} /></div>
+        <div><label className="label">Gast</label><input className="input" required maxLength={120} value={form.guest_name} onChange={(e) => set("guest_name", e.target.value)} /></div>
+        <div><label className="label">Telefon</label><input className="input" type="tel" value={form.guest_phone} onChange={(e) => set("guest_phone", e.target.value)} /></div>
+        <div><label className="label">Personen</label><input className="input" type="number" min={1} max={200} required value={form.party_size} onChange={(e) => set("party_size", Number(e.target.value))} /></div>
+        <div><label className="label">Datum</label><input className="input" type="date" required value={form.date} onChange={(e) => set("date", e.target.value)} /></div>
+        <div><label className="label">Uhrzeit</label><input className="input" type="time" required step={900} value={form.time} onChange={(e) => set("time", e.target.value)} /></div>
+        <div><label className="label">Dauer (Min.)</label><input className="input" type="number" min={15} max={720} step={15} value={form.duration} onChange={(e) => set("duration", Number(e.target.value))} /></div>
       </div>
-      <div><label className="label">Richieste particolari</label><input className="input" value={form.special_requests} onChange={(e) => setForm((f) => ({ ...f, special_requests: e.target.value }))} /></div>
+      <div><label className="label">Besondere Wünsche</label><input className="input" value={form.special_requests} onChange={(e) => setForm((f) => ({ ...f, special_requests: e.target.value }))} /></div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-ghost" onClick={() => void search()}>Verifica disponibilità</button>
-        {tables && <span className="text-sm text-muted">{tables.length} tavoli liberi · selezionati {seats} posti</span>}
+        <button type="button" className="btn-ghost" onClick={() => void search()}>Verfügbarkeit prüfen</button>
+        {tables && <span className="text-sm text-muted">{tables.length} freie Tische · {seats} Plätze ausgewählt</span>}
       </div>
       {tables && (
         <div className="flex flex-wrap gap-2">
@@ -141,7 +141,7 @@ function NewReservation({ location, date, onDone, onCancel }: { location: string
               <button type="button" key={t.table_id} aria-pressed={on}
                 onClick={() => setSelected((s) => on ? s.filter((x) => x !== t.table_id) : [...s, t.table_id])}
                 className={`chip px-3 py-1.5 ${on ? "border-gold bg-gold/15 text-gold" : "border-line text-ink"}`}>
-                {t.code} · {t.seats}p · {t.area_kind === "outdoor" ? "esterno" : "interno"}
+                {t.code} · {t.seats} Pl. · {t.area_kind === "outdoor" ? "außen" : "innen"}
               </button>
             );
           })}
@@ -149,10 +149,10 @@ function NewReservation({ location, date, onDone, onCancel }: { location: string
       )}
       {error && <Notice>{error}</Notice>}
       <div className="flex gap-2">
-        <button className="btn-primary" disabled={busy || !selected.length || seats < form.party_size}>Conferma prenotazione</button>
-        <button type="button" className="btn-ghost" onClick={onCancel}>Annulla</button>
+        <button className="btn-primary" disabled={busy || !selected.length || seats < form.party_size}>Reservierung bestätigen</button>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Abbrechen</button>
       </div>
-      {selected.length > 0 && seats < form.party_size && <p className="text-xs text-danger">Capienza insufficiente: unire altri tavoli.</p>}
+      {selected.length > 0 && seats < form.party_size && <p className="text-xs text-danger">Zu wenig Plätze: weitere Tische zusammenstellen.</p>}
     </form>
   );
 }

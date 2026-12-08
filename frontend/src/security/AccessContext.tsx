@@ -3,8 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { supabase } from "@/services/supabase";
 import type { Access } from "@/types/domain";
 
-// UI-side view of the user's rights. It only decides what to SHOW: every
-// operation is re-checked by RLS / RPCs / Edge Functions on the server.
+// Sicht der Oberfläche auf die Rechte des Benutzers. Sie entscheidet nur, was ANGEZEIGT wird:
+// Jeder Vorgang wird serverseitig von RLS / RPCs / Edge Functions erneut geprüft.
 interface AccessState {
   session: Session | null;
   access: Access | null;
@@ -72,6 +72,6 @@ export function AccessProvider({ children }: { children: ReactNode }) {
 
 export function useAccess() {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useAccess outside AccessProvider");
+  if (!ctx) throw new Error("useAccess außerhalb von AccessProvider");
   return ctx;
 }

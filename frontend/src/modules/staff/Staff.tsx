@@ -8,7 +8,7 @@ import type { Employee, Shift, StaffPlan, ValidationIssue } from "@/types/domain
 import { addDays, formatDay, minutesToHours, mondayOf, romeDate, romeTime, romeToIso } from "@/utils/time";
 
 const PLAN_STATUS: Record<StaffPlan["status"], string> = {
-  draft: "Bozza", proposed: "Proposto (AI)", approved: "Approvato", published: "Pubblicato", archived: "Archiviato",
+  draft: "Entwurf", proposed: "Vorgeschlagen (KI)", approved: "Freigegeben", published: "Veröffentlicht", archived: "Archiviert",
 };
 
 export function Staff() {
@@ -16,7 +16,7 @@ export function Staff() {
   return access?.is_admin ? <StaffPlanner /> : <MyShifts />;
 }
 
-/** "18:00"–"02:00" → ends the next day (night shift). */
+/** "18:00"–"02:00" → endet am Folgetag (Nachtschicht). */
 export function shiftRange(date: string, start: string, end: string) {
   const startsAt = romeToIso(date, start);
   const endsAt = romeToIso(end <= start ? addDays(date, 1) : date, end);
@@ -92,42 +92,42 @@ function StaffPlanner() {
 
   return (
     <>
-      <PageHeader title="Staff planner" subtitle={`Settimana ${formatDay(week, { day: "2-digit", month: "long" })} – ${formatDay(addDays(week, 6), { day: "2-digit", month: "long", year: "numeric" })}`}
+      <PageHeader title="Schichtplaner" subtitle={`Woche ${formatDay(week, { day: "2-digit", month: "long" })} – ${formatDay(addDays(week, 6), { day: "2-digit", month: "long", year: "numeric" })}`}
         actions={<>
           {locations && <LocationSelect locations={locations} value={location} onChange={setLocation} />}
-          <button className="btn-ghost" onClick={() => setWeek(addDays(week, -7))} aria-label="Settimana precedente">‹</button>
-          <input type="date" className="input w-auto" value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value))} aria-label="Settimana" />
-          <button className="btn-ghost" onClick={() => setWeek(addDays(week, 7))} aria-label="Settimana successiva">›</button>
+          <button className="btn-ghost" onClick={() => setWeek(addDays(week, -7))} aria-label="Vorherige Woche">‹</button>
+          <input type="date" className="input w-auto" value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value))} aria-label="Woche" />
+          <button className="btn-ghost" onClick={() => setWeek(addDays(week, 7))} aria-label="Nächste Woche">›</button>
         </>} />
 
       {error && <div className="mb-4"><Notice>{error}</Notice></div>}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {plans.data?.length ? (
-          <select className="input w-auto" value={planId} onChange={(e) => { setPlanId(e.target.value); setIssues(null); }} aria-label="Versione plan">
-            {plans.data.map((p) => <option key={p.id} value={p.id}>v{p.version} · {PLAN_STATUS[p.status]}{p.location_id ? "" : " · entrambi i locali"}</option>)}
+          <select className="input w-auto" value={planId} onChange={(e) => { setPlanId(e.target.value); setIssues(null); }} aria-label="Planversion">
+            {plans.data.map((p) => <option key={p.id} value={p.id}>v{p.version} · {PLAN_STATUS[p.status]}{p.location_id ? "" : " · beide Standorte"}</option>)}
           </select>
-        ) : <span className="text-sm text-muted">Nessun plan per questa settimana.</span>}
-        {!plans.data?.some((p) => p.status !== "archived") && <button className="btn-primary" onClick={() => void createPlan()}>Crea plan</button>}
+        ) : <span className="text-sm text-muted">Kein Plan für diese Woche.</span>}
+        {!plans.data?.some((p) => p.status !== "archived") && <button className="btn-primary" onClick={() => void createPlan()}>Plan anlegen</button>}
         {plan && <>
-          <button className="btn-ghost" onClick={() => void validate()}>Verifica</button>
-          {["draft", "proposed"].includes(plan.status) && <button className="btn-primary" onClick={() => void setStatus("approved")}>Approva</button>}
-          {plan.status === "approved" && <button className="btn-primary" onClick={() => void setStatus("published")}>Pubblica ai dipendenti</button>}
-          {["approved", "published"].includes(plan.status) && <button className="btn-ghost" onClick={() => void newVersion()}>Nuova versione</button>}
+          <button className="btn-ghost" onClick={() => void validate()}>Prüfen</button>
+          {["draft", "proposed"].includes(plan.status) && <button className="btn-primary" onClick={() => void setStatus("approved")}>Freigeben</button>}
+          {plan.status === "approved" && <button className="btn-primary" onClick={() => void setStatus("published")}>Für Mitarbeitende veröffentlichen</button>}
+          {["approved", "published"].includes(plan.status) && <button className="btn-ghost" onClick={() => void newVersion()}>Neue Version</button>}
         </>}
       </div>
 
       {issues && (
         <section className="card mb-4">
-          <h2 className="h2 mb-2">Verifica del plan</h2>
-          {!issues.length ? <Notice kind="ok">Nessuna criticità: il plan può essere approvato.</Notice> : (
+          <h2 className="h2 mb-2">Prüfung des Plans</h2>
+          {!issues.length ? <Notice kind="ok">Keine Probleme: Der Plan kann freigegeben werden.</Notice> : (
             <ul className="space-y-1 text-sm">
               {issues.map((i, k) => (
                 <li key={k} className="flex gap-2">
                   <span className={`chip ${i.severity === "error" ? "border-danger text-danger" : i.severity === "warning" ? "border-copper text-copper" : "border-line text-muted"}`}>
-                    {i.severity === "error" ? "Errore" : i.severity === "warning" ? "Avviso" : "Info"}
+                    {i.severity === "error" ? "Fehler" : i.severity === "warning" ? "Warnung" : "Info"}
                   </span>
-                  <span>{i.employee_id && <b>{names.get(i.employee_id) ?? "Dipendente"}</b>} {i.work_date && `· ${formatDay(i.work_date)}`} — {i.message}</span>
+                  <span>{i.employee_id && <b>{names.get(i.employee_id) ?? "Mitarbeiter"}</b>} {i.work_date && `· ${formatDay(i.work_date)}`} — {i.message}</span>
                 </li>
               ))}
             </ul>
@@ -137,13 +137,13 @@ function StaffPlanner() {
 
       {plan && (
         <section className="card overflow-x-auto p-0">
-          {people.loading || detail.loading ? <Spinner /> : !employees.length ? <Empty>Nessun dipendente assegnato a questo locale.</Empty> : (
+          {people.loading || detail.loading ? <Spinner /> : !employees.length ? <Empty>Diesem Standort sind keine Mitarbeitenden zugeordnet.</Empty> : (
             <table className="table min-w-[56rem]">
               <thead>
                 <tr>
-                  <th className="sticky left-0 bg-surface">Dipendente</th>
+                  <th className="sticky left-0 bg-surface">Mitarbeiter</th>
                   {days.map((d) => <th key={d} className="text-center">{formatDay(d)}</th>)}
-                  <th className="text-right">Ore</th>
+                  <th className="text-right">Stunden</th>
                 </tr>
               </thead>
               <tbody>
@@ -161,10 +161,10 @@ function StaffPlanner() {
                             {mine.filter((s) => s.work_date === d).map((s) => (
                               <span key={s.id} className="chip border-gold/60 text-ink">
                                 {romeTime(s.starts_at)}–{romeTime(s.ends_at)}
-                                {editable && <button className="text-danger" onClick={() => void removeShift(s.id)} aria-label="Rimuovi turno">×</button>}
+                                {editable && <button className="text-danger" onClick={() => void removeShift(s.id)} aria-label="Schicht entfernen">×</button>}
                               </span>
                             ))}
-                            {editable && <button className="text-xs text-muted hover:text-gold" onClick={() => setAdding({ employee: e.id, date: d })}>+ turno</button>}
+                            {editable && <button className="text-xs text-muted hover:text-gold" onClick={() => setAdding({ employee: e.id, date: d })}>+ Schicht</button>}
                           </div>
                         </td>
                       ))}
@@ -174,7 +174,7 @@ function StaffPlanner() {
                           {editable ? (
                             <input className="w-14 rounded border border-line bg-bg px-1 text-right" type="number" min={0} max={80} step={0.5}
                               defaultValue={detail.data?.targets.get(e.id) ?? ""} placeholder={String(people.data?.contracts.get(e.id) ?? "—")}
-                              onBlur={(ev) => void setTarget(e.id, ev.target.value)} aria-label="Ore richieste" />
+                              onBlur={(ev) => void setTarget(e.id, ev.target.value)} aria-label="Sollstunden" />
                           ) : target ?? "—"}
                           {diff !== null && Math.abs(diff) >= 0.25 && <span className={diff > 0 ? "ml-1 text-danger" : "ml-1 text-copper"}>{diff > 0 ? "+" : ""}{diff.toFixed(1)}</span>}
                         </div>
@@ -212,7 +212,7 @@ function ShiftForm({ planId, location, employee, employeeName, date, onClose }: 
     if (f.breakStart && f.breakEnd) {
       const b = shiftRange(f.breakStart < f.start ? addDays(date, 1) : date, f.breakStart, f.breakEnd);
       const { error: e2 } = await supabase.from("employee_shift_breaks").insert({ shift_id: data.id, starts_at: b.startsAt, ends_at: b.endsAt });
-      if (e2) return setError(`Turno salvato, pausa non valida: ${errorMessage(e2)}`);
+      if (e2) return setError(`Schicht gespeichert, Pause ungültig: ${errorMessage(e2)}`);
     }
     onClose(true);
   }
@@ -220,17 +220,17 @@ function ShiftForm({ planId, location, employee, employeeName, date, onClose }: 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true">
       <form onSubmit={submit} className="card w-full max-w-md space-y-3">
-        <h2 className="h2">Turno · {employeeName}</h2>
-        <p className="text-sm text-muted">{formatDay(date, { dateStyle: "full" })}. Se l'uscita è prima dell'entrata il turno termina il giorno dopo.</p>
+        <h2 className="h2">Schicht · {employeeName}</h2>
+        <p className="text-sm text-muted">{formatDay(date, { dateStyle: "full" })}. Liegt das Ende vor dem Beginn, endet die Schicht am Folgetag.</p>
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">Entrata</label><input className="input" type="time" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></div>
-          <div><label className="label">Uscita</label><input className="input" type="time" required value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></div>
-          <div><label className="label">Inizio pausa</label><input className="input" type="time" value={f.breakStart} onChange={(e) => setF({ ...f, breakStart: e.target.value })} /></div>
-          <div><label className="label">Fine pausa</label><input className="input" type="time" value={f.breakEnd} onChange={(e) => setF({ ...f, breakEnd: e.target.value })} /></div>
+          <div><label className="label">Beginn</label><input className="input" type="time" required value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></div>
+          <div><label className="label">Ende</label><input className="input" type="time" required value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></div>
+          <div><label className="label">Pausenbeginn</label><input className="input" type="time" value={f.breakStart} onChange={(e) => setF({ ...f, breakStart: e.target.value })} /></div>
+          <div><label className="label">Pausenende</label><input className="input" type="time" value={f.breakEnd} onChange={(e) => setF({ ...f, breakEnd: e.target.value })} /></div>
         </div>
-        <div><label className="label">Ruolo operativo</label><input className="input" placeholder="sala, bar, cucina…" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} /></div>
+        <div><label className="label">Einsatzbereich</label><input className="input" placeholder="Service, Bar, Küche…" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} /></div>
         {error && <Notice>{error}</Notice>}
-        <div className="flex gap-2"><button className="btn-primary">Salva</button><button type="button" className="btn-ghost" onClick={() => onClose(false)}>Annulla</button></div>
+        <div className="flex gap-2"><button className="btn-primary">Speichern</button><button type="button" className="btn-ghost" onClick={() => onClose(false)}>Abbrechen</button></div>
       </form>
     </div>
   );
@@ -242,9 +242,9 @@ function MyShifts() {
     { shift_id: string; work_date: string; starts_at: string; ends_at: string; role: string | null; net_minutes: number }[], [from]);
   return (
     <>
-      <PageHeader title="I miei turni" subtitle="Solo turni pubblicati dalla direzione" />
+      <PageHeader title="Meine Schichten" subtitle="Nur von der Geschäftsleitung veröffentlichte Schichten" />
       <section className="card">
-        {shifts.loading ? <Spinner /> : shifts.error ? <Notice>{shifts.error}</Notice> : !shifts.data?.length ? <Empty>Nessun turno pubblicato.</Empty> : (
+        {shifts.loading ? <Spinner /> : shifts.error ? <Notice>{shifts.error}</Notice> : !shifts.data?.length ? <Empty>Keine veröffentlichten Schichten.</Empty> : (
           <ul className="divide-y divide-line">
             {shifts.data.map((s) => (
               <li key={s.shift_id} className="flex justify-between py-2 text-sm">

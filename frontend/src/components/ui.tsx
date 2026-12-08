@@ -13,7 +13,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Spinner({ label = "Caricamento…" }: { label?: string }) {
+export function Spinner({ label = "Wird geladen…" }: { label?: string }) {
   return (
     <div role="status" className="flex items-center gap-2 py-6 text-sm text-muted">
       <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
@@ -35,8 +35,8 @@ export function LocationSelect({ locations, value, onChange, allowAll = false }:
   locations: Location[]; value: string; onChange: (id: string) => void; allowAll?: boolean;
 }) {
   return (
-    <select className="input w-auto" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Locale">
-      {allowAll && <option value="">Tutti i locali</option>}
+    <select className="input w-auto" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Standort">
+      {allowAll && <option value="">Alle Standorte</option>}
       {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
     </select>
   );
@@ -44,12 +44,12 @@ export function LocationSelect({ locations, value, onChange, allowAll = false }:
 
 /** Renders any rows generically (used for existing analytical views whose columns vary). */
 export function DataTable({ rows, max = 50 }: { rows: Record<string, unknown>[]; max?: number }) {
-  if (!rows.length) return <Empty>Nessun dato disponibile.</Empty>;
+  if (!rows.length) return <Empty>Keine Daten verfügbar.</Empty>;
   const cols = Object.keys(rows[0]).filter((c) => !c.endsWith("_id") && c !== "id");
   const fmt = (v: unknown) => {
     if (v === null || v === undefined) return <span className="text-muted">—</span>;
-    if (typeof v === "number") return v.toLocaleString("it-IT", { maximumFractionDigits: 2 });
-    if (typeof v === "boolean") return v ? "sì" : "no";
+    if (typeof v === "number") return v.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+    if (typeof v === "boolean") return v ? "ja" : "nein";
     if (typeof v === "object") return JSON.stringify(v);
     return String(v);
   };
@@ -63,7 +63,7 @@ export function DataTable({ rows, max = 50 }: { rows: Record<string, unknown>[];
           ))}
         </tbody>
       </table>
-      {rows.length > max && <p className="mt-2 text-xs text-muted">Mostrate {max} righe su {rows.length}.</p>}
+      {rows.length > max && <p className="mt-2 text-xs text-muted">{max} von {rows.length} Zeilen angezeigt.</p>}
     </div>
   );
 }

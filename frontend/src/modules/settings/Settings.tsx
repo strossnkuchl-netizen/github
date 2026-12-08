@@ -33,7 +33,7 @@ export function Settings() {
     if (!error) void data.reload();
   }
 
-  const locName = (id: string | null) => (id ? locations?.find((l) => l.id === id)?.name ?? "?" : "Tutti i locali assegnati");
+  const locName = (id: string | null) => (id ? locations?.find((l) => l.id === id)?.name ?? "?" : "Alle zugeordneten Standorte");
 
   if (data.loading) return <Spinner />;
   if (data.error || !data.data) return <Notice>{data.error}</Notice>;
@@ -41,12 +41,12 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Impostazioni" subtitle="Ruoli, permessi, personale e parametri aziendali" />
+      <PageHeader title="Einstellungen" subtitle="Rollen, Berechtigungen, Personal und Unternehmensparameter" />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
 
       <section className="card mb-6">
-        <h2 className="h2 mb-1">Utenti e permessi</h2>
-        <p className="mb-4 text-xs text-muted">I dati finanziari non sono mai concedibili ai dipendenti: sono riservati al ruolo direzione.</p>
+        <h2 className="h2 mb-1">Benutzer und Berechtigungen</h2>
+        <p className="mb-4 text-xs text-muted">Finanzdaten können Mitarbeitenden nie freigegeben werden: Sie sind der Rolle Geschäftsleitung vorbehalten.</p>
         <div className="space-y-4">
           {d.profiles.map((p) => {
             const emp = d.employees.find((e) => e.profile_id === p.id);
@@ -57,9 +57,9 @@ export function Settings() {
                   <div>
                     <div className="font-medium">{p.full_name ?? (emp ? `${emp.first_name} ${emp.last_name}` : p.email ?? p.id.slice(0, 8))}</div>
                     <div className="text-xs text-muted">
-                      {p.role === "admin" ? "Direzione" : "Dipendente"}
-                      {emp && ` · locali: ${emp.employee_locations.filter((l) => l.active).map((l) => locName(l.location_id)).join(", ") || "nessuno"}`}
-                      {!emp && p.role !== "admin" && " · nessuna scheda dipendente collegata"}
+                      {p.role === "admin" ? "Geschäftsleitung" : "Mitarbeiter"}
+                      {emp && ` · Standorte: ${emp.employee_locations.filter((l) => l.active).map((l) => locName(l.location_id)).join(", ") || "keine"}`}
+                      {!emp && p.role !== "admin" && " · keine Personalkarte verknüpft"}
                     </div>
                   </div>
                 </div>
@@ -69,12 +69,12 @@ export function Settings() {
                       {grants.map((g) => (
                         <span key={g.id} className="chip border-gold/50">
                           {d.catalog.find((c) => c.code === g.permission)?.label ?? g.permission} · {locName(g.location_id)}
-                          <button className="text-danger" aria-label="Revoca" onClick={() => void run(supabase.from("user_permissions").update({ revoked_at: new Date().toISOString() }).eq("id", g.id), "Permesso revocato")}>×</button>
+                          <button className="text-danger" aria-label="Entziehen" onClick={() => void run(supabase.from("user_permissions").update({ revoked_at: new Date().toISOString() }).eq("id", g.id), "Berechtigung entzogen")}>×</button>
                         </span>
                       ))}
                     </div>
                     <GrantForm catalog={d.catalog} locations={locations ?? []} onGrant={(permission, location) =>
-                      void run(supabase.from("user_permissions").insert({ profile_id: p.id, permission, location_id: location || null }), "Permesso concesso")} />
+                      void run(supabase.from("user_permissions").insert({ profile_id: p.id, permission, location_id: location || null }), "Berechtigung erteilt")} />
                   </>
                 )}
               </div>
@@ -84,20 +84,20 @@ export function Settings() {
       </section>
 
       <section className="card mb-6">
-        <h2 className="h2 mb-3">Schede dipendenti</h2>
+        <h2 className="h2 mb-3">Personalkarten</h2>
         <EmployeeForm profiles={d.profiles.filter((p) => !d.employees.some((e) => e.profile_id === p.id))} locations={locations ?? []}
           onCreate={async (emp, location) => {
             const { data: created, error } = await supabase.from("employee_profiles").insert(emp).select("id").single();
             if (error) return setMessage({ kind: "error", text: errorMessage(error) });
-            if (location) await run(supabase.from("employee_locations").insert({ employee_id: created.id, location_id: location, is_primary: true }), "Dipendente creato");
+            if (location) await run(supabase.from("employee_locations").insert({ employee_id: created.id, location_id: location, is_primary: true }), "Mitarbeiter angelegt");
             else void data.reload();
           }} />
       </section>
 
       <section className="card">
-        <h2 className="h2 mb-3">Parametri</h2>
+        <h2 className="h2 mb-3">Parameter</h2>
         <table className="table">
-          <thead><tr><th>Chiave</th><th>Valore</th><th>Descrizione</th></tr></thead>
+          <thead><tr><th>Schlüssel</th><th>Wert</th><th>Beschreibung</th></tr></thead>
           <tbody>
             {d.settings.map((s) => (
               <tr key={s.key}>
@@ -105,8 +105,8 @@ export function Settings() {
                 <td>
                   <input className="input py-1" defaultValue={JSON.stringify(s.value)} onBlur={(e) => {
                     let value: unknown;
-                    try { value = JSON.parse(e.target.value); } catch { return setMessage({ kind: "error", text: "Valore JSON non valido" }); }
-                    if (JSON.stringify(value) !== JSON.stringify(s.value)) void run(supabase.from("company_settings").update({ value }).eq("key", s.key), "Parametro aggiornato");
+                    try { value = JSON.parse(e.target.value); } catch { return setMessage({ kind: "error", text: "Ungültiger JSON-Wert" }); }
+                    if (JSON.stringify(value) !== JSON.stringify(s.value)) void run(supabase.from("company_settings").update({ value }).eq("key", s.key), "Parameter aktualisiert");
                   }} />
                 </td>
                 <td className="text-muted">{s.description}</td>
@@ -124,14 +124,14 @@ function GrantForm({ catalog, locations, onGrant }: { catalog: Catalog[]; locati
   const [location, setLocation] = useState("");
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      <select className="input w-auto py-1" value={permission} onChange={(e) => setPermission(e.target.value)} aria-label="Permesso">
+      <select className="input w-auto py-1" value={permission} onChange={(e) => setPermission(e.target.value)} aria-label="Berechtigung">
         {catalog.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
       </select>
-      <select className="input w-auto py-1" value={location} onChange={(e) => setLocation(e.target.value)} aria-label="Locale">
-        <option value="">Tutti i locali assegnati</option>
+      <select className="input w-auto py-1" value={location} onChange={(e) => setLocation(e.target.value)} aria-label="Standort">
+        <option value="">Alle zugeordneten Standorte</option>
         {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
-      <button className="btn-ghost py-1" onClick={() => onGrant(permission, location)}>Concedi</button>
+      <button className="btn-ghost py-1" onClick={() => onGrant(permission, location)}>Erteilen</button>
     </div>
   );
 }
@@ -148,18 +148,18 @@ function EmployeeForm({ profiles, locations, onCreate }: {
   };
   return (
     <form onSubmit={submit} className="grid gap-2 sm:grid-cols-6">
-      <input className="input sm:col-span-1" placeholder="Nome" required value={f.first_name} onChange={(e) => setF({ ...f, first_name: e.target.value })} />
-      <input className="input sm:col-span-1" placeholder="Cognome" required value={f.last_name} onChange={(e) => setF({ ...f, last_name: e.target.value })} />
-      <input className="input sm:col-span-1" placeholder="Ruolo" value={f.role_title} onChange={(e) => setF({ ...f, role_title: e.target.value })} />
-      <select className="input sm:col-span-1" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} aria-label="Locale principale">
-        <option value="">Nessun locale</option>
+      <input className="input sm:col-span-1" placeholder="Vorname" required value={f.first_name} onChange={(e) => setF({ ...f, first_name: e.target.value })} />
+      <input className="input sm:col-span-1" placeholder="Nachname" required value={f.last_name} onChange={(e) => setF({ ...f, last_name: e.target.value })} />
+      <input className="input sm:col-span-1" placeholder="Funktion" value={f.role_title} onChange={(e) => setF({ ...f, role_title: e.target.value })} />
+      <select className="input sm:col-span-1" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} aria-label="Hauptstandort">
+        <option value="">Kein Standort</option>
         {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
       <select className="input sm:col-span-1" value={f.profile_id} onChange={(e) => setF({ ...f, profile_id: e.target.value })} aria-label="Account app">
-        <option value="">Senza accesso app</option>
+        <option value="">Ohne App-Zugang</option>
         {profiles.filter((p) => p.role !== "admin").map((p) => <option key={p.id} value={p.id}>{p.full_name ?? p.email ?? p.id.slice(0, 8)}</option>)}
       </select>
-      <button className="btn-primary sm:col-span-1">Aggiungi</button>
+      <button className="btn-primary sm:col-span-1">Hinzufügen</button>
     </form>
   );
 }

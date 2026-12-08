@@ -1,4 +1,4 @@
-// Minimal stroke icon set (no external dependency).
+// Minimaler Linien-Icon-Satz (ohne externe Abhängigkeit).
 const paths: Record<string, string> = {
   dashboard: "M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z",
   ai: "M12 2a4 4 0 0 1 4 4v5a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4zM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8",

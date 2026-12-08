@@ -18,7 +18,7 @@ export function App() {
   const { session, access, loading } = useAccess();
   if (loading) return <div className="flex h-full items-center justify-center"><Spinner /></div>;
   if (!session) return <Login />;
-  if (!access) return <div className="flex h-full items-center justify-center"><Spinner label="Verifica autorizzazioni…" /></div>;
+  if (!access) return <div className="flex h-full items-center justify-center"><Spinner label="Berechtigungen werden geprüft…" /></div>;
   const admin = access.is_admin;
 
   return (
@@ -26,11 +26,11 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<Dashboard />} />
         {admin && <Route path="ai" element={<Assistant />} />}
-        <Route path="prenotazioni" element={<Reservations />} />
-        <Route path="planimetrie" element={<FloorPlan />} />
-        <Route path="personale" element={<Staff />} />
-        <Route path="magazzino" element={<Warehouse />} />
-        {admin && <Route path="impostazioni" element={<Settings />} />}
+        <Route path="reservierungen" element={<Reservations />} />
+        <Route path="tischplaene" element={<FloorPlan />} />
+        <Route path="personal" element={<Staff />} />
+        <Route path="lager" element={<Warehouse />} />
+        {admin && <Route path="einstellungen" element={<Settings />} />}
         {admin && <Route path="audit" element={<Audit />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

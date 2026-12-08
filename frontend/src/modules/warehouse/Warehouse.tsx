@@ -5,8 +5,8 @@ import { useLocations } from "@/hooks/useLocations";
 import { useAccess } from "@/security/AccessContext";
 import { supabase } from "@/services/supabase";
 
-// Defence in depth only: the authoritative rule is that views exposed to staff
-// must not contain purchase prices (see docs/SICUREZZA.md, "Viste esistenti").
+// Nur zusätzliche Absicherung: Maßgeblich ist die Regel, dass für Personal freigegebene Views
+// keine Einkaufspreise enthalten dürfen (siehe docs/SICHERHEIT.md, „Bestehende Views“).
 const FINANCIAL = /(price|prezzo|cost|costo|value|valore|margin|importo|amount|total)/i;
 const stripFinancial = (rows: Record<string, unknown>[]) =>
   rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !FINANCIAL.test(k))));
@@ -28,19 +28,19 @@ export function Warehouse() {
 
   return (
     <>
-      <PageHeader title="Magazzino" actions={locations && <LocationSelect locations={locations} value={location} onChange={setLocation} />} />
+      <PageHeader title="Lager" actions={locations && <LocationSelect locations={locations} value={location} onChange={setLocation} />} />
       <div className="mb-4">
         <Notice kind="info">
-          Carico, scarico e trasferimenti vengono collegati alle funzioni esistenti <code>move_stock</code> / <code>apply_stock_movement</code> dopo
-          l'inventario delle loro firme (docs/INVENTARIO.md). Fino ad allora usare il flusso già in produzione.
+          Wareneingang, -ausgang und Umlagerungen werden an die bestehenden Funktionen <code>move_stock</code> / <code>apply_stock_movement</code> angebunden,
+          sobald ihre Signaturen erfasst sind (docs/INVENTUR.md). Bis dahin den produktiven Ablauf verwenden.
         </Notice>
       </div>
-      {[["Scorte insufficienti", alerts], ["Lotti in scadenza (7 giorni)", expiring], ["Giacenze", inventory]].map(([title, q]) => {
+      {[["Unter Mindestbestand", alerts], ["Ablaufende Chargen (7 Tage)", expiring], ["Bestände", inventory]].map(([title, q]) => {
         const s = q as typeof alerts;
         return (
           <section key={title as string} className="card mb-4">
             <h2 className="h2 mb-3">{title as string}</h2>
-            {s.loading ? <Spinner /> : s.error ? <Notice kind="info">Non disponibile: {s.error}</Notice> : <DataTable rows={s.data ?? []} />}
+            {s.loading ? <Spinner /> : s.error ? <Notice kind="info">Nicht verfügbar: {s.error}</Notice> : <DataTable rows={s.data ?? []} />}
           </section>
         );
       })}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Browser speech APIs (Safari iOS ≥ 14.5, Chrome). Dictation runs on-device or in
-// the browser vendor's service; nothing is sent to BIGI until the user submits.
+// Sprach-APIs des Browsers (Safari iOS ≥ 14.5, Chrome). Die Diktierfunktion läuft auf dem Gerät oder
+// beim Browseranbieter; an BIGI wird erst beim Absenden etwas gesendet.
 type Recognition = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
@@ -25,7 +25,7 @@ export function useDictation(onFinal: (text: string) => void) {
     const Ctor = recognitionCtor();
     if (!Ctor) return;
     const r = new Ctor();
-    r.lang = "it-IT";
+    r.lang = "de-DE";
     r.interimResults = true;
     r.continuous = false;
     let finalText = "";
@@ -37,7 +37,7 @@ export function useDictation(onFinal: (text: string) => void) {
       }
       setInterim(text);
     };
-    r.onerror = (e) => setError(e.error === "not-allowed" ? "Microfono non autorizzato" : "Dettatura non riuscita");
+    r.onerror = (e) => setError(e.error === "not-allowed" ? "Mikrofon nicht freigegeben" : "Diktat fehlgeschlagen");
     r.onend = () => {
       setListening(false);
       setInterim("");
@@ -63,8 +63,8 @@ export function useSpeech() {
     if (!supported) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/[*_#`|>]/g, " "));
-    u.lang = "it-IT";
-    const voice = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("it"));
+    u.lang = "de-DE";
+    const voice = window.speechSynthesis.getVoices().find((v) => v.lang.startsWith("de"));
     if (voice) u.voice = voice;
     u.onend = () => setSpeaking(false);
     u.onerror = () => setSpeaking(false);

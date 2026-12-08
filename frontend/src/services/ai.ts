@@ -22,10 +22,10 @@ export async function askExecutive(question: string, conversationId: string | nu
     body: { question, mode, conversation_id: conversationId ?? undefined },
   });
   if (error) {
-    // FunctionsHttpError carries the JSON body with our Italian message
+    // FunctionsHttpError enthält den JSON-Body mit unserer deutschen Meldung
     const ctx = (error as { context?: Response }).context;
     const body = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error(body?.error ?? "Assistente non disponibile");
+    throw new Error(body?.error ?? "Assistent nicht verfügbar");
   }
   return data!;
 }

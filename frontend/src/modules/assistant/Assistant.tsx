@@ -8,10 +8,10 @@ import { errorMessage } from "@/services/supabase";
 interface Message { role: "user" | "assistant"; text: string; proposals?: AiProposal[]; tools?: string[] }
 
 const EXAMPLES = [
-  "Quanto abbiamo fatturato questo mese?",
-  "Confrontami Gigis e Bistro.",
-  "Quali prodotti dobbiamo ordinare?",
-  "Ricordati che Marco Rossi preferisce Garten 4 e, quando piove, S7.",
+  "Wie viel Umsatz haben wir diesen Monat gemacht?",
+  "Vergleiche Gigis und Bistro.",
+  "Welche Produkte müssen wir bestellen?",
+  "Merk dir, dass Marco Rossi Garten 4 bevorzugt und bei Regen S7.",
 ];
 
 export function Assistant() {
@@ -67,11 +67,11 @@ export function Assistant() {
 
   return (
     <div className="flex h-[calc(100dvh-10rem)] flex-col md:h-[calc(100dvh-5rem)]">
-      <PageHeader title="BIGI AI" subtitle="Assistente direzionale · risponde solo con i dati disponibili"
+      <PageHeader title="BIGI AI" subtitle="Assistent der Geschäftsleitung · antwortet nur mit verfügbaren Daten"
         actions={
           <label className="flex items-center gap-2 text-sm text-muted">
             <input type="checkbox" checked={voiceReplies} onChange={(e) => setVoiceReplies(e.target.checked)} className="accent-[rgb(var(--gold))]" />
-            Risposte vocali
+            Antworten vorlesen
           </label>
         } />
 
@@ -89,22 +89,22 @@ export function Assistant() {
               <p className="whitespace-pre-wrap">{m.text}</p>
               {m.role === "assistant" && (
                 <div className="mt-2 flex items-center gap-3 text-[11px] text-muted">
-                  {m.tools?.length ? <span>Fonti: {[...new Set(m.tools)].join(", ")}</span> : <span>Nessuno strumento dati usato</span>}
-                  {speech.supported && <button onClick={() => speech.speak(m.text)} aria-label="Leggi ad alta voce"><Icon name="speaker" className="h-4 w-4" /></button>}
+                  {m.tools?.length ? <span>Quellen: {[...new Set(m.tools)].join(", ")}</span> : <span>Kein Daten-Tool verwendet</span>}
+                  {speech.supported && <button onClick={() => speech.speak(m.text)} aria-label="Vorlesen"><Icon name="speaker" className="h-4 w-4" /></button>}
                 </div>
               )}
               {m.proposals?.map((p) => (
                 <div key={p.id} className="mt-3 rounded-lg border border-copper/50 bg-raised p-3">
-                  <div className="label text-copper">Proposta · da confermare</div>
+                  <div className="label text-copper">Vorschlag · zu bestätigen</div>
                   <p>{p.summary}</p>
                   {p.status === "pending" ? (
                     <div className="mt-2 flex gap-2">
-                      <button className="btn-primary" onClick={() => void decide(i, p, "approved")}>Conferma</button>
-                      <button className="btn-ghost" onClick={() => void decide(i, p, "rejected")}>Annulla</button>
+                      <button className="btn-primary" onClick={() => void decide(i, p, "approved")}>Bestätigen</button>
+                      <button className="btn-ghost" onClick={() => void decide(i, p, "rejected")}>Abbrechen</button>
                     </div>
                   ) : (
                     <p className={`mt-2 text-xs ${p.status === "executed" ? "text-ok" : p.status === "failed" ? "text-danger" : "text-muted"}`}>
-                      {p.status === "executed" ? "Eseguita e registrata nell'audit" : p.status === "rejected" ? "Annullata" : p.status === "expired" ? "Scaduta" : `Non eseguita: ${p.error ?? ""}`}
+                      {p.status === "executed" ? "Ausgeführt und im Audit-Log erfasst" : p.status === "rejected" ? "Abgebrochen" : p.status === "expired" ? "Abgelaufen" : `Nicht ausgeführt: ${p.error ?? ""}`}
                     </p>
                   )}
                 </div>
@@ -112,23 +112,23 @@ export function Assistant() {
             </div>
           </div>
         ))}
-        {busy && <div className="text-sm text-muted">BIGI sta analizzando…</div>}
+        {busy && <div className="text-sm text-muted">BIGI analysiert…</div>}
         {error && <Notice>{error}</Notice>}
         <div ref={bottom} />
       </div>
 
       <form onSubmit={submit} className="flex items-end gap-2 border-t border-line pt-3">
         <textarea className="input min-h-[44px] flex-1 resize-none" rows={1} maxLength={4000}
-          placeholder={dictation.listening ? dictation.interim || "Ti ascolto…" : "Scrivi una domanda a BIGI"}
+          placeholder={dictation.listening ? dictation.interim || "Ich höre zu…" : "Frage an BIGI schreiben"}
           value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }} />
         {dictation.supported && (
           <button type="button" className={`btn-ghost h-11 w-11 p-0 ${dictation.listening ? "border-danger text-danger" : ""}`}
-            onClick={dictation.listening ? dictation.stop : dictation.start} aria-label={dictation.listening ? "Interrompi dettatura" : "Detta la domanda"}>
+            onClick={dictation.listening ? dictation.stop : dictation.start} aria-label={dictation.listening ? "Diktat beenden" : "Frage diktieren"}>
             <Icon name="mic" />
           </button>
         )}
-        <button className="btn-primary h-11 w-11 p-0" disabled={busy || !input.trim()} aria-label="Invia"><Icon name="send" /></button>
+        <button className="btn-primary h-11 w-11 p-0" disabled={busy || !input.trim()} aria-label="Senden"><Icon name="send" /></button>
       </form>
       {dictation.error && <p className="mt-1 text-xs text-danger">{dictation.error}</p>}
     </div>

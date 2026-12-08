@@ -22,17 +22,17 @@ export function Audit() {
 
   return (
     <>
-      <PageHeader title="Audit" subtitle="Storico append-only delle operazioni significative"
+      <PageHeader title="Audit" subtitle="Unveränderliches Protokoll aller wesentlichen Vorgänge"
         actions={<>
-          <input className="input w-auto" placeholder="Entità (es. reservations)" value={entity} onChange={(e) => setEntity(e.target.value.trim())} />
-          <select className="input w-auto" value={origin} onChange={(e) => setOrigin(e.target.value)} aria-label="Origine">
-            <option value="">Tutte le origini</option><option value="manual">Manuale</option><option value="ai">AI</option><option value="system">Sistema</option>
+          <input className="input w-auto" placeholder="Entität (z. B. reservations)" value={entity} onChange={(e) => setEntity(e.target.value.trim())} />
+          <select className="input w-auto" value={origin} onChange={(e) => setOrigin(e.target.value)} aria-label="Herkunft">
+            <option value="">Alle Herkünfte</option><option value="manual">Manuell</option><option value="ai">KI</option><option value="system">System</option>
           </select>
         </>} />
       <section className="card overflow-x-auto">
-        {rows.loading ? <Spinner /> : rows.error ? <Notice>{rows.error}</Notice> : !rows.data?.length ? <Empty>Nessun evento.</Empty> : (
+        {rows.loading ? <Spinner /> : rows.error ? <Notice>{rows.error}</Notice> : !rows.data?.length ? <Empty>Keine Ereignisse.</Empty> : (
           <table className="table">
-            <thead><tr><th>Quando</th><th>Operazione</th><th>Entità</th><th>Ruolo</th><th>Origine</th><th>Esito</th></tr></thead>
+            <thead><tr><th>Wann</th><th>Vorgang</th><th>Entität</th><th>Rolle</th><th>Herkunft</th><th>Ergebnis</th></tr></thead>
             <tbody>
               {rows.data.map((r) => (
                 <Fragment key={r.id}>
@@ -41,7 +41,7 @@ export function Audit() {
                     <td>{r.action}</td>
                     <td>{r.entity}</td>
                     <td>{r.actor_role ?? "—"}</td>
-                    <td>{r.origin === "ai" ? <span className="chip border-copper text-copper">AI</span> : r.origin}</td>
+                    <td>{r.origin === "ai" ? <span className="chip border-copper text-copper">KI</span> : r.origin}</td>
                     <td className={r.outcome === "success" ? "text-ok" : "text-danger"}>{r.outcome}</td>
                   </tr>
                   {open === r.id && (
