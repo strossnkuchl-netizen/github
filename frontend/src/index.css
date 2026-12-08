@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* BIGI — Luxury Business. Hell = Elfenbein; dunkel = warmes Schwarz. */
+:root {
+  --bg: 250 246 238;        /* Elfenbein */
+  --surface: 255 252 246;
+  --raised: 243 236 224;
+  --line: 222 210 190;
+  --ink: 28 24 21;
+  --muted: 112 101 90;
+  --gold: 168 134 72;       /* Champagnergold, dunkler für Kontrast auf Elfenbein */
+  --copper: 166 98 45;
+  --ivory: 250 246 238;
+  --gigis: 30 77 58;        /* Dunkelgrün — Gigis */
+  --ok: 46 125 80;
+  --danger: 178 52 44;
+  --info: 46 92 158;
+  color-scheme: light;
+}
+.dark {
+  --bg: 20 17 15;           /* warmes Schwarz */
+  --surface: 29 25 22;
+  --raised: 39 34 30;
+  --line: 62 54 47;
+  --ink: 244 238 226;
+  --muted: 168 156 140;
+  --gold: 214 186 128;      /* Champagner */
+  --copper: 196 128 72;
+  --ivory: 244 238 226;
+  --gigis: 76 140 110;
+  --ok: 86 170 118;
+  --danger: 226 98 86;
+  --info: 110 152 222;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-surface p-4 shadow-sm; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
+                focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-gold text-bg hover:brightness-110; }
+  .btn-ghost { @apply btn border border-line hover:bg-raised; }
+  .btn-danger { @apply btn border border-danger/60 text-danger hover:bg-danger/10; }
+  .input { @apply w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-muted
+                  focus:outline-none focus:ring-2 focus:ring-gold/60; }
+  .label { @apply mb-1 block text-xs font-medium uppercase tracking-wider text-muted; }
+  .h1 { @apply font-display text-3xl font-semibold tracking-wide; }
+  .h2 { @apply font-display text-xl font-semibold tracking-wide; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply border-b border-line px-2 py-2 text-xs font-medium uppercase tracking-wider text-muted; }
+  .table td { @apply border-b border-line/60 px-2 py-2 align-top; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in { animation: fade-in 180ms ease-out; }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
